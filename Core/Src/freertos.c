@@ -67,20 +67,6 @@ const osThreadAttr_t GUI_Task_attributes = {
   .stack_size = sizeof(GUI_TaskBuffer),
   .priority = (osPriority_t) osPriorityRealtime,
 };
-/* Definitions for Communication_T */
-osThreadId_t Communication_THandle;
-const osThreadAttr_t Communication_T_attributes = {
-  .name = "Communication_T",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
-};
-/* Definitions for Game_Logic_Task */
-osThreadId_t Game_Logic_TaskHandle;
-const osThreadAttr_t Game_Logic_Task_attributes = {
-  .name = "Game_Logic_Task",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
-};
 /* Definitions for CommandParser */
 osThreadId_t CommandParserHandle;
 const osThreadAttr_t CommandParser_attributes = {
@@ -116,8 +102,6 @@ const osSemaphoreAttr_t uart_tx_sem_attributes = {
 
 void StartTask_LedBlinking(void *argument);
 extern void StartTask_LVGL(void *argument);
-extern void StartTask_COMM(void *argument);
-extern void StartTask_GAME(void *argument);
 extern void StartTask_CommandParser(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -168,12 +152,6 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of GUI_Task */
   GUI_TaskHandle = osThreadNew(StartTask_LVGL, NULL, &GUI_Task_attributes);
-
-  /* creation of Communication_T */
-  Communication_THandle = osThreadNew(StartTask_COMM, NULL, &Communication_T_attributes);
-
-  /* creation of Game_Logic_Task */
-  Game_Logic_TaskHandle = osThreadNew(StartTask_GAME, NULL, &Game_Logic_Task_attributes);
 
   /* creation of CommandParser */
   CommandParserHandle = osThreadNew(StartTask_CommandParser, NULL, &CommandParser_attributes);
