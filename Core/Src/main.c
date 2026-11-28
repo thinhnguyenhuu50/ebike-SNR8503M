@@ -28,7 +28,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "rs232.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -38,7 +39,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+/* Place the heap array into the custom linker section we created */
+__attribute__((section(".ext_ram_data"))) uint8_t ucExternalHeap[ 512 * 1024 ];
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -49,19 +51,79 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+/* Define the custom heap regions array */
+HeapRegion_t xHeapRegions[] = {
+  { ( uint8_t * ) ucExternalHeap, sizeof(ucExternalHeap) },
+  { NULL, 0 } /* Must be terminated with a NULL pointer and 0 size */
+};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
-
+static void ExtSRAM_SelfTest(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/**
+ * @brief Exhaustively write/read-back the external FSMC SRAM (ucExternalHeap)
+ *        before FreeRTOS is allowed to carve task stacks out of it. Reports
+ *        pass/fail (and the first bad address) over huart1 with a blocking
+ *        transmit, since neither the RTOS nor DMA are up yet at this point.
+ */
+static void ExtSRAM_SelfTest(void)
+{
+  volatile uint16_t *sram = (volatile uint16_t *)ucExternalHeap;
+  const uint32_t words = sizeof(ucExternalHeap) / sizeof(uint16_t);
+  uint32_t bad_index = words; /* sentinel: no failure */
+  uint16_t bad_expected = 0, bad_actual = 0;
+  char msg[112];
+  int len;
 
+  /* Pass 1: address-derived pattern (catches stuck/shorted address lines) */
+  for (uint32_t i = 0; i < words; i++) {
+    sram[i] = (uint16_t)i;
+  }
+  for (uint32_t i = 0; i < words; i++) {
+    uint16_t actual = sram[i];
+    if (actual != (uint16_t)i) {
+      bad_index = i;
+      bad_expected = (uint16_t)i;
+      bad_actual = actual;
+      break;
+    }
+  }
+
+  /* Pass 2: inverted pattern (catches stuck data lines), only if pass 1 ok */
+  if (bad_index == words) {
+    for (uint32_t i = 0; i < words; i++) {
+      sram[i] = (uint16_t)(~i);
+    }
+    for (uint32_t i = 0; i < words; i++) {
+      uint16_t actual = sram[i];
+      if (actual != (uint16_t)(~i)) {
+        bad_index = i;
+        bad_expected = (uint16_t)(~i);
+        bad_actual = actual;
+        break;
+      }
+    }
+  }
+
+  if (bad_index == words) {
+    len = snprintf(msg, sizeof(msg), "EXTSRAM self-test: PASS (%lu bytes)\r\n",
+                    (unsigned long)sizeof(ucExternalHeap));
+  } else {
+    len = snprintf(msg, sizeof(msg),
+                    "EXTSRAM self-test: FAIL at 0x%08lX exp=0x%04X got=0x%04X\r\n",
+                    (unsigned long)&sram[bad_index], bad_expected, bad_actual);
+  }
+  if (len > 0) {
+    HAL_UART_Transmit(&huart1, (uint8_t *)msg, (uint16_t)len, 2000);
+  }
+}
 /* USER CODE END 0 */
 
 /**
@@ -100,7 +162,15 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  ExtSRAM_SelfTest();
+  vPortDefineHeapRegions(xHeapRegions);
+    
+  // Start receiving data into rx_buffer. 
+  // It will trigger an interrupt when the line goes IDLE.
+  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_buffer, RX_BUFFER_SIZE);
+  // Optional: Disable the Half-Transfer interrupt if you don't need it 
+  // to save CPU cycles (recommended).
+  __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT); 
   /* USER CODE END 2 */
 
   /* Init scheduler */

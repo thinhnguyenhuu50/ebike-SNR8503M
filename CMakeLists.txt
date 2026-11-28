@@ -44,6 +44,11 @@ add_subdirectory(cmake/stm32cubemx)
 # set(LV_BUILD_CONF_DIR "${CMAKE_SOURCE_DIR}/Middlewares/Third_Party")
 set(LV_BUILD_CONF_DIR "${CMAKE_SOURCE_DIR}/Middlewares/Third_Party" CACHE PATH "Path to LVGL config directory" FORCE)
 
+# Don't build LVGL examples/demos: not used by the firmware, and they fail to
+# compile because they don't get the CMSIS-RTOS2 include path.
+set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "Build LVGL examples" FORCE)
+set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "Build LVGL demos" FORCE)
+
 # Add LVGL library
 add_subdirectory(Middlewares/Third_Party/lvgl)
 
