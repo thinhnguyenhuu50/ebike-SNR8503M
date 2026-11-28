@@ -68,6 +68,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/Drivers/Touch/touch.c
     ${CMAKE_SOURCE_DIR}/Drivers/EEPROM/at24c.c
     ${CMAKE_SOURCE_DIR}/Drivers/Rs232/rs232.c
+    ${CMAKE_SOURCE_DIR}/Drivers/Sensor/sensor.c
 )
 
 # Add include paths
@@ -77,6 +78,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/Drivers/Touch
     ${CMAKE_SOURCE_DIR}/Drivers/EEPROM
     ${CMAKE_SOURCE_DIR}/Drivers/Rs232
+    ${CMAKE_SOURCE_DIR}/Drivers/Sensor
 )
 
 # Add project symbols (macros)

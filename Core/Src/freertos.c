@@ -26,10 +26,12 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <string.h>
+#include "sensor.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 typedef StaticTask_t osStaticThreadDef_t;
+typedef StaticQueue_t osStaticMessageQDef_t;
 /* USER CODE BEGIN PTD */
 
 /* USER CODE END PTD */
@@ -68,7 +70,7 @@ const osThreadAttr_t GUI_Task_attributes = {
   .cb_size = sizeof(GUI_TaskControlBlock),
   .stack_mem = &GUI_TaskBuffer[0],
   .stack_size = sizeof(GUI_TaskBuffer),
-  .priority = (osPriority_t) osPriorityRealtime,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for CommandParser */
 osThreadId_t CommandParserHandle;
@@ -77,15 +79,28 @@ const osThreadAttr_t CommandParser_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for commQueue */
-osMessageQueueId_t commQueueHandle;
-const osMessageQueueAttr_t commQueue_attributes = {
-  .name = "commQueue"
+/* Definitions for ReadSensor */
+osThreadId_t ReadSensorHandle;
+const osThreadAttr_t ReadSensor_attributes = {
+  .name = "ReadSensor",
+  .stack_size = 256 * 4,
+  .priority = (osPriority_t) osPriorityHigh,
 };
 /* Definitions for uartRxQueue */
 osMessageQueueId_t uartRxQueueHandle;
 const osMessageQueueAttr_t uartRxQueue_attributes = {
   .name = "uartRxQueue"
+};
+/* Definitions for potQueue */
+osMessageQueueId_t potQueueHandle;
+uint8_t potQueueBuffer[ 1 * sizeof( uint16_t ) ];
+osStaticMessageQDef_t potQueueControlBlock;
+const osMessageQueueAttr_t potQueue_attributes = {
+  .name = "potQueue",
+  .cb_mem = &potQueueControlBlock,
+  .cb_size = sizeof(potQueueControlBlock),
+  .mq_mem = &potQueueBuffer,
+  .mq_size = sizeof(potQueueBuffer)
 };
 /* Definitions for lvgl_mutex */
 osMutexId_t lvgl_mutexHandle;
@@ -106,6 +121,7 @@ const osSemaphoreAttr_t uart_tx_sem_attributes = {
 void StartTask_LedBlinking(void *argument);
 extern void StartTask_LVGL(void *argument);
 extern void StartTask_CommandParser(void *argument);
+extern void StartTask_Sensor(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -139,11 +155,11 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_TIMERS */
 
   /* Create the queue(s) */
-  /* creation of commQueue */
-  commQueueHandle = osMessageQueueNew (10, sizeof(uint32_t), &commQueue_attributes);
-
   /* creation of uartRxQueue */
   uartRxQueueHandle = osMessageQueueNew (3, sizeof(uint16_t), &uartRxQueue_attributes);
+
+  /* creation of potQueue */
+  potQueueHandle = osMessageQueueNew (1, sizeof(uint16_t), &potQueue_attributes);
 
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
@@ -158,6 +174,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of CommandParser */
   CommandParserHandle = osThreadNew(StartTask_CommandParser, NULL, &CommandParser_attributes);
+
+  /* creation of ReadSensor */
+  ReadSensorHandle = osThreadNew(StartTask_Sensor, NULL, &ReadSensor_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */

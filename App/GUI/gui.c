@@ -50,7 +50,7 @@ static void lcd_flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * 
 
     /* Memory-to-memory DMA: source (px_map) increments, destination (LCD RAM
      * register on the FSMC) stays fixed. See MX_DMA_Init(). */
-    if (HAL_DMA_Start_IT(&hdma_memtomem_dma2_stream0, (uint32_t)px_map,
+    if (HAL_DMA_Start_IT(&hdma_memtomem_dma2_stream1, (uint32_t)px_map,
                          (uint32_t)&LCD->LCD_RAM, pixels) != HAL_OK) {
         /* DMA busy or in error: fall back to a CPU copy so LVGL doesn't hang. */
         const uint16_t * p = (const uint16_t *)px_map;
@@ -151,8 +151,8 @@ void gui_init(void)
     lv_tick_set_cb(HAL_GetTick);
 
     /* Display + DMA flush */
-    HAL_DMA_RegisterCallback(&hdma_memtomem_dma2_stream0, HAL_DMA_XFER_CPLT_CB_ID, lcd_dma_xfer_done);
-    HAL_DMA_RegisterCallback(&hdma_memtomem_dma2_stream0, HAL_DMA_XFER_ERROR_CB_ID, lcd_dma_xfer_done);
+    HAL_DMA_RegisterCallback(&hdma_memtomem_dma2_stream1, HAL_DMA_XFER_CPLT_CB_ID, lcd_dma_xfer_done);
+    HAL_DMA_RegisterCallback(&hdma_memtomem_dma2_stream1, HAL_DMA_XFER_ERROR_CB_ID, lcd_dma_xfer_done);
 
     current_disp = lv_display_create(LCD_W, LCD_H);
     lv_display_set_color_format(current_disp, LV_COLOR_FORMAT_RGB565);
