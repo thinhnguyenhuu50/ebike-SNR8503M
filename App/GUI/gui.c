@@ -1,39 +1,40 @@
+/**
+ * @file    gui.c
+ * @brief   LVGL glue: LCD flush via memory-to-memory DMA, touch input, task.
+ */
 #include "gui.h"
+
 #include "cmsis_os.h"
 #include "dma.h"
 #include "lcd.h"
 #include "touch.h"
+#include "config.h"
+#include "board.h"
+#include "gui_priv.h"
+#include "log.h"
+#include "supervisor.h"
 
-/* Partial render buffers: a quarter of the screen each (RGB565, 2 bytes/pixel),
- * double-buffered so LVGL can render into one while DMA pushes the other to the
- * LCD. They are allocated with lv_malloc(), which goes malloc -> __wrap_malloc ->
- * pvPortMalloc, so they come from the FreeRTOS heap in external SRAM
- * (ucExternalHeap, main.c) together with all other LVGL objects. */
-#define GUI_DRAW_BUF_SIZE  (LCD_W * (LCD_H / 4) * 2)   /* bytes per buffer */
+/* Partial render buffers: a quarter of the screen each (RGB565, 2 bytes per
+ * pixel), double buffered so LVGL renders into one while DMA pushes the other
+ * to the LCD. lv_malloc() -> malloc -> __wrap_malloc -> pvPortMalloc, i.e.
+ * they come from the FreeRTOS heap in external SRAM (main.c). */
+#define GUI_DRAW_BUF_SIZE  (LCD_W * (LCD_H / 4) * 2)
 
 /* A whole buffer is flushed with one DMA transfer of half-words (max 65535). */
 _Static_assert((GUI_DRAW_BUF_SIZE / 2) <= 0xFFFFU, "draw buffer too large for a single DMA transfer");
 
 /* Max time the LVGL task sleeps between lv_timer_handler() calls. */
-#define GUI_MAX_SLEEP_MS  GUI_INDEV_READ_PERIOD_MS
+#define GUI_MAX_SLEEP_MS   GUI_INDEV_READ_PERIOD_MS
+/* The first full-screen render at -O0 can take a while. */
+#define GUI_WDG_TIMEOUT_MS 3000U
 
-/* Number of PRESSING events (counter ticks) that make up a short press. */
-#define GUI_SHORT_PRESS_TICKS  (GUI_SHORT_PRESS_MS / GUI_INDEV_READ_PERIOD_MS)
-
-static lv_display_t * current_disp;
-
-static lv_obj_t * status_label;
-
-/* Press counter: counts up once every GUI_INDEV_READ_PERIOD_MS while the
- * button is held, and goes back to 0 when it is released. */
-static uint32_t press_counter;
-static uint32_t short_press_count;
+static lv_display_t *current_disp;
 
 /* -------------------------------------------------------------------------- */
 /* Display                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/* Called from the DMA2_Stream0 IRQ when the pixel transfer is done. */
+/* Called from the DMA2_Stream1 IRQ when the pixel transfer is done. */
 static void lcd_dma_xfer_done(DMA_HandleTypeDef *hdma)
 {
     (void)hdma;
@@ -42,7 +43,7 @@ static void lcd_dma_xfer_done(DMA_HandleTypeDef *hdma)
     }
 }
 
-static void lcd_flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * px_map)
+static void lcd_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     uint32_t pixels = lv_area_get_size(area);
 
@@ -53,7 +54,7 @@ static void lcd_flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * 
     if (HAL_DMA_Start_IT(&hdma_memtomem_dma2_stream1, (uint32_t)px_map,
                          (uint32_t)&LCD->LCD_RAM, pixels) != HAL_OK) {
         /* DMA busy or in error: fall back to a CPU copy so LVGL doesn't hang. */
-        const uint16_t * p = (const uint16_t *)px_map;
+        const uint16_t *p = (const uint16_t *)px_map;
         while (pixels--) {
             LCD->LCD_RAM = *p++;
         }
@@ -64,8 +65,7 @@ static void lcd_flush_cb(lv_display_t * disp, const lv_area_t * area, uint8_t * 
 /* -------------------------------------------------------------------------- */
 /* Touch                                                                      */
 /* -------------------------------------------------------------------------- */
-
-static void touch_read_cb(lv_indev_t * indev, lv_indev_data_t * data)
+static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
 
@@ -82,70 +82,16 @@ static void touch_read_cb(lv_indev_t * indev, lv_indev_data_t * data)
 }
 
 /* -------------------------------------------------------------------------- */
-/* Button                                                                     */
-/* -------------------------------------------------------------------------- */
-
-static void on_short_press(void)
-{
-    short_press_count++;
-    lv_label_set_text_fmt(status_label, "Short presses: %" LV_PRIu32, short_press_count);
-}
-
-static void button_event_cb(lv_event_t * e)
-{
-    switch (lv_event_get_code(e)) {
-    case LV_EVENT_PRESSED:
-        /* Button just went down: start counting from 0. */
-        press_counter = 0;
-        break;
-
-    case LV_EVENT_PRESSING:
-        /* Sent once per touch read (every GUI_INDEV_READ_PERIOD_MS) while held.
-         * Held time = press_counter * GUI_INDEV_READ_PERIOD_MS. */
-        press_counter++;
-        if (press_counter == GUI_SHORT_PRESS_TICKS) {
-            /* Held for GUI_SHORT_PRESS_MS: trigger the short press once. */
-            on_short_press();
-        }
-        break;
-
-    case LV_EVENT_RELEASED:
-    case LV_EVENT_PRESS_LOST:
-        /* Finger lifted or slid off the button: reset. */
-        press_counter = 0;
-        break;
-
-    default:
-        break;
-    }
-}
-
-static void gui_create_screen(void)
-{
-    lv_obj_t * scr = lv_screen_active();
-
-    lv_obj_t * btn = lv_button_create(scr);
-    lv_obj_set_size(btn, 140, 60);
-    lv_obj_center(btn);
-    lv_obj_add_event_cb(btn, button_event_cb, LV_EVENT_ALL, NULL);
-
-    lv_obj_t * btn_label = lv_label_create(btn);
-    lv_label_set_text(btn_label, "Press me");
-    lv_obj_center(btn_label);
-
-    status_label = lv_label_create(scr);
-    lv_label_set_text(status_label, "Short presses: 0");
-    lv_obj_align_to(status_label, btn, LV_ALIGN_OUT_BOTTOM_MID, 0, 20);
-}
-
-/* -------------------------------------------------------------------------- */
 /* Init + task                                                                */
 /* -------------------------------------------------------------------------- */
-
 void gui_init(void)
 {
     lcd_init();
+
+    /* touch_Init() reads the calibration from the shared I2C EEPROM. */
+    board_i2c_lock();
     touch_Init();
+    board_i2c_unlock();
 
     lv_init();
     lv_tick_set_cb(HAL_GetTick);
@@ -158,21 +104,25 @@ void gui_init(void)
     lv_display_set_color_format(current_disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(current_disp, lcd_flush_cb);
 
-    void * draw_buf1 = lv_malloc(GUI_DRAW_BUF_SIZE);
-    void * draw_buf2 = lv_malloc(GUI_DRAW_BUF_SIZE);
+    void *draw_buf1 = lv_malloc(GUI_DRAW_BUF_SIZE);
+    void *draw_buf2 = lv_malloc(GUI_DRAW_BUF_SIZE);
     if (draw_buf1 == NULL || draw_buf2 == NULL) {
-        Error_Handler();   /* external SRAM heap exhausted / not set up */
+        Error_Handler(); /* external SRAM heap exhausted / not set up */
     }
     lv_display_set_buffers(current_disp, draw_buf1, draw_buf2, GUI_DRAW_BUF_SIZE,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
 
+    lv_theme_t *th = lv_theme_default_init(current_disp, GUI_COL_ACCENT, GUI_COL_WARN, true,
+                                           &lv_font_montserrat_14);
+    lv_display_set_theme(current_disp, th);
+
     /* Touch input */
-    lv_indev_t * indev = lv_indev_create();
+    lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_read_cb);
     lv_timer_set_period(lv_indev_get_read_timer(indev), GUI_INDEV_READ_PERIOD_MS);
 
-    gui_create_screen();
+    gui_screens_create();
 }
 
 void StartTask_LVGL(void *argument)
@@ -180,11 +130,15 @@ void StartTask_LVGL(void *argument)
     (void)argument;
 
     gui_init();
+    LOG_I("GUI", "LVGL ready");
+    supervisor_register(HB_GUI, GUI_WDG_TIMEOUT_MS);
 
     for (;;) {
         /* lv_timer_handler() takes the LVGL lock itself (LV_USE_OS). Other
-         * tasks must wrap LVGL calls in lv_lock()/lv_unlock(). */
+         * tasks must wrap LVGL calls in lv_lock()/lv_unlock(); this GUI only
+         * touches LVGL from timers running inside this task. */
         uint32_t sleep_ms = lv_timer_handler();
+        supervisor_kick(HB_GUI);
         if (sleep_ms > GUI_MAX_SLEEP_MS) {
             sleep_ms = GUI_MAX_SLEEP_MS;
         } else if (sleep_ms == 0U) {

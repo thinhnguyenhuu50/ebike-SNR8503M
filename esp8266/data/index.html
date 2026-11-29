@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>E-bike Controller</title>
+<link rel="icon" href="data:,">
+<!-- Bump ?v= whenever style.css / app.js change: they are cached for a year. -->
+<link rel="stylesheet" href="style.css?v=1.0.0">
+</head>
+<body>
+<header class="top">
+  <h1>E-bike <span>SNR8503M</span></h1>
+  <div class="badges">
+    <span id="b-web" class="badge off">Web: connecting</span>
+    <span id="b-link" class="badge off">Controller: --</span>
+  </div>
+</header>
+
+<main>
+  <section class="card hero" aria-live="polite">
+    <div class="state" id="st">--</div>
+    <div class="speed"><span id="spd">--.-</span><small>km/h</small></div>
+    <div class="limit">Limit <b id="maxs">--</b> km/h <span id="lim" class="pill" hidden>LIMITING</span></div>
+    <div class="bars">
+      <div class="barrow"><span>Throttle</span><div class="bar"><i id="thr-b"></i></div><b id="thr-v">--</b></div>
+      <div class="barrow"><span>PWM duty</span><div class="bar out"><i id="duty-b"></i></div><b id="duty-v">--</b></div>
+    </div>
+  </section>
+
+  <section class="card values">
+    <div><span>Source</span><b id="src">--</b></div>
+    <div><span>Motor</span><b id="rpm">--</b></div>
+    <div><span>Battery</span><b id="vb">--</b></div>
+    <div><span>Current</span><b id="ib">--</b></div>
+    <div><span>Hall state</span><b id="hall">--</b></div>
+    <div><span>Brake</span><b id="brk">--</b></div>
+    <div><span>Armed</span><b id="arm">--</b></div>
+    <div><span>Uptime</span><b id="up">--</b></div>
+    <div class="wide"><span>Faults</span><b id="flt">--</b></div>
+  </section>
+
+  <section class="card">
+    <h2>Maximum speed</h2>
+    <div class="maxctl">
+      <button id="dec" type="button" aria-label="Decrease by 1 km/h">&minus;</button>
+      <div class="setv"><span id="set-v">--</span><small>km/h</small></div>
+      <button id="inc" type="button" aria-label="Increase by 1 km/h">+</button>
+    </div>
+    <input type="range" id="slider" min="10" max="35" step="1" value="15" aria-label="Maximum speed">
+    <div class="range"><span id="smin">10</span><span id="smax">35</span></div>
+    <button id="apply" type="button" class="primary" disabled>Apply</button>
+    <div id="cmd-msg" class="msg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <div class="loghead">
+      <h2>Controller log <small>(RS232 stream)</small></h2>
+      <div class="logctl">
+        <label><input type="checkbox" id="autoscroll" checked> follow</label>
+        <button id="pause" type="button">Pause</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </div>
+    <div id="log" class="log" role="log"></div>
+  </section>
+</main>
+
+<footer id="foot">--</footer>
+<script src="app.js?v=1.0.0"></script>
+</body>
+</html>

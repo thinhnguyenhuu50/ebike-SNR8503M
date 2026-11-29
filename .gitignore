@@ -54,3 +54,5 @@ compile_commands.json
 Thumbs.db
 *.bak
 *.log
+# Host test / preview build output
+tests/host/build/

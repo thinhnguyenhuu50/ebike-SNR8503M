@@ -22,6 +22,7 @@
 #include "adc.h"
 #include "dma.h"
 #include "i2c.h"
+#include "iwdg.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
@@ -29,7 +30,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "rs232.h"
+#include "app_main.h"
+#include "board.h"
 #include <stdio.h>
 /* USER CODE END Includes */
 
@@ -84,6 +86,7 @@ static void ExtSRAM_SelfTest(void)
   int len;
 
   /* Pass 1: address-derived pattern (catches stuck/shorted address lines) */
+  HAL_IWDG_Refresh(&hiwdg); /* the watchdog already runs: keep it fed */
   for (uint32_t i = 0; i < words; i++) {
     sram[i] = (uint16_t)i;
   }
@@ -98,6 +101,7 @@ static void ExtSRAM_SelfTest(void)
   }
 
   /* Pass 2: inverted pattern (catches stuck data lines), only if pass 1 ok */
+  HAL_IWDG_Refresh(&hiwdg);
   if (bad_index == words) {
     for (uint32_t i = 0; i < words; i++) {
       sram[i] = (uint16_t)(~i);
@@ -124,6 +128,7 @@ static void ExtSRAM_SelfTest(void)
   if (len > 0) {
     HAL_UART_Transmit(&huart1, (uint8_t *)msg, (uint16_t)len, 2000);
   }
+  HAL_IWDG_Refresh(&hiwdg);
 }
 /* USER CODE END 0 */
 
@@ -163,16 +168,16 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   MX_ADC1_Init();
+  MX_TIM3_Init();
+  MX_TIM5_Init();
+  MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
   ExtSRAM_SelfTest();
   vPortDefineHeapRegions(xHeapRegions);
-    
-  // Start receiving data into rx_buffer. 
-  // It will trigger an interrupt when the line goes IDLE.
-  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_buffer, RX_BUFFER_SIZE);
-  // Optional: Disable the Half-Transfer interrupt if you don't need it 
-  // to save CPU cycles (recommended).
-  __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT); 
+
+  /* Throttle PWM forced low, brake state, settings, ADC DMA, UART reception.
+   * Must run before any FreeRTOS API call (see App/Common/app_crit.h). */
+  app_preinit();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -274,7 +279,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
+  /* Throttle PWM off first, store a crash record and reset (returns only
+   * when a debugger is attached). */
+  board_cpu_fault(BOARD_FAULT_ERROR_HANDLER, NULL);
   __disable_irq();
   while (1)
   {

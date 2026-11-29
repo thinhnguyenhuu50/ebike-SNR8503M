@@ -26,12 +26,12 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <string.h>
-#include "sensor.h"
+#include "app_main.h"
+#include "board.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 typedef StaticTask_t osStaticThreadDef_t;
-typedef StaticQueue_t osStaticMessageQDef_t;
 /* USER CODE BEGIN PTD */
 
 /* USER CODE END PTD */
@@ -79,28 +79,10 @@ const osThreadAttr_t CommandParser_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for ReadSensor */
-osThreadId_t ReadSensorHandle;
-const osThreadAttr_t ReadSensor_attributes = {
-  .name = "ReadSensor",
-  .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityHigh,
-};
 /* Definitions for uartRxQueue */
 osMessageQueueId_t uartRxQueueHandle;
 const osMessageQueueAttr_t uartRxQueue_attributes = {
   .name = "uartRxQueue"
-};
-/* Definitions for potQueue */
-osMessageQueueId_t potQueueHandle;
-uint8_t potQueueBuffer[ 1 * sizeof( uint16_t ) ];
-osStaticMessageQDef_t potQueueControlBlock;
-const osMessageQueueAttr_t potQueue_attributes = {
-  .name = "potQueue",
-  .cb_mem = &potQueueControlBlock,
-  .cb_size = sizeof(potQueueControlBlock),
-  .mq_mem = &potQueueBuffer,
-  .mq_size = sizeof(potQueueBuffer)
 };
 /* Definitions for lvgl_mutex */
 osMutexId_t lvgl_mutexHandle;
@@ -121,9 +103,45 @@ const osSemaphoreAttr_t uart_tx_sem_attributes = {
 void StartTask_LedBlinking(void *argument);
 extern void StartTask_LVGL(void *argument);
 extern void StartTask_CommandParser(void *argument);
-extern void StartTask_Sensor(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
+
+/* Hook prototypes */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
+void vApplicationMallocFailedHook(void);
+
+/* USER CODE BEGIN 4 */
+void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
+{
+   /* Run time stack overflow checking is performed if
+   configCHECK_FOR_STACK_OVERFLOW is defined to 1 or 2. This hook function is
+   called if a stack overflow is detected. */
+  (void)xTask;
+  /* Throttle off, record the offending task, reset. */
+  board_cpu_fault(BOARD_FAULT_STACK_OVERFLOW, (const char *)pcTaskName);
+  taskDISABLE_INTERRUPTS();
+  for (;;)
+  {
+  }
+}
+/* USER CODE END 4 */
+
+/* USER CODE BEGIN 5 */
+void vApplicationMallocFailedHook(void)
+{
+   /* vApplicationMallocFailedHook() will only be called if
+   configUSE_MALLOC_FAILED_HOOK is set to 1 in FreeRTOSConfig.h. It is a hook
+   function that will get called if a call to pvPortMalloc() fails.
+   pvPortMalloc() is called internally by the kernel whenever a task, queue,
+   timer or semaphore is created. It is also called by various parts of the
+   demo application. If heap_1.c or heap_2.c are used, then the size of the
+   heap available to pvPortMalloc() is defined by configTOTAL_HEAP_SIZE in
+   FreeRTOSConfig.h, and the xPortGetFreeHeapSize() API function can be used
+   to query the size of free heap space that remains (although it does not
+   provide information on how the remaining heap might be fragmented). */
+  board_cpu_fault(BOARD_FAULT_MALLOC, NULL);
+}
+/* USER CODE END 5 */
 
 /**
   * @brief  FreeRTOS initialization
@@ -158,9 +176,6 @@ void MX_FREERTOS_Init(void) {
   /* creation of uartRxQueue */
   uartRxQueueHandle = osMessageQueueNew (3, sizeof(uint16_t), &uartRxQueue_attributes);
 
-  /* creation of potQueue */
-  potQueueHandle = osMessageQueueNew (1, sizeof(uint16_t), &potQueue_attributes);
-
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
   /* USER CODE END RTOS_QUEUES */
@@ -175,11 +190,9 @@ void MX_FREERTOS_Init(void) {
   /* creation of CommandParser */
   CommandParserHandle = osThreadNew(StartTask_CommandParser, NULL, &CommandParser_attributes);
 
-  /* creation of ReadSensor */
-  ReadSensorHandle = osThreadNew(StartTask_Sensor, NULL, &ReadSensor_attributes);
-
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+  /* Application tasks (Supervisor, Control, EspLink, LogTx, Service). */
+  app_rtos_init();
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -201,8 +214,9 @@ void StartTask_LedBlinking(void *argument)
   /* Infinite loop */
   for(;;)
   {
+    /* 1 Hz blink normally, fast blink on brake/fault. */
     HAL_GPIO_TogglePin(LED_DEBUG_GPIO_Port, LED_DEBUG_Pin);
-    osDelay(1000);
+    osDelay(app_led_period_ms());
   }
   /* USER CODE END StartTask_LedBlinking */
 }

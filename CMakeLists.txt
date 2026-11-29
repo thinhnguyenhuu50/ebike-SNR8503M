@@ -34,8 +34,46 @@ message("Build type: " ${CMAKE_BUILD_TYPE})
 enable_language(C ASM)
 
 # Create an executable object type
-add_executable(${CMAKE_PROJECT_NAME}
-    App/GUI/gui.c)
+add_executable(${CMAKE_PROJECT_NAME})
+
+# Application modules (see App/ and docs/FIRMWARE.md)
+set(APP_SOURCES
+    App/AppMain/app_main.c
+    App/Board/board.c
+    App/Board/board_callbacks.c
+    App/Common/app_time.c
+    App/Common/app_types.c
+    App/Common/crc16.c
+    App/Control/control.c
+    App/Control/telemetry.c
+    App/GUI/gui.c
+    App/GUI/gui_screens.c
+    App/Link/esp_link.c
+    App/Link/protocol.c
+    App/Log/console.c
+    App/Log/log.c
+    App/Log/log_tx.c
+    App/Motor/motor_sense.c
+    App/Safety/safety.c
+    App/Safety/supervisor.c
+    App/Settings/settings.c
+    App/Throttle/analog_in.c
+    App/Throttle/throttle_out.c
+)
+set(APP_INCLUDE_DIRS
+    ${CMAKE_SOURCE_DIR}/App
+    ${CMAKE_SOURCE_DIR}/App/AppMain
+    ${CMAKE_SOURCE_DIR}/App/Board
+    ${CMAKE_SOURCE_DIR}/App/Common
+    ${CMAKE_SOURCE_DIR}/App/Control
+    ${CMAKE_SOURCE_DIR}/App/GUI
+    ${CMAKE_SOURCE_DIR}/App/Link
+    ${CMAKE_SOURCE_DIR}/App/Log
+    ${CMAKE_SOURCE_DIR}/App/Motor
+    ${CMAKE_SOURCE_DIR}/App/Safety
+    ${CMAKE_SOURCE_DIR}/App/Settings
+    ${CMAKE_SOURCE_DIR}/App/Throttle
+)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -64,21 +102,24 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
+    ${APP_SOURCES}
     ${CMAKE_SOURCE_DIR}/Drivers/LCD/lcd.c
     ${CMAKE_SOURCE_DIR}/Drivers/Touch/touch.c
     ${CMAKE_SOURCE_DIR}/Drivers/EEPROM/at24c.c
-    ${CMAKE_SOURCE_DIR}/Drivers/Rs232/rs232.c
-    ${CMAKE_SOURCE_DIR}/Drivers/Sensor/sensor.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
+    ${APP_INCLUDE_DIRS}
     ${CMAKE_SOURCE_DIR}/Drivers/LCD
     ${CMAKE_SOURCE_DIR}/Drivers/Touch
     ${CMAKE_SOURCE_DIR}/Drivers/EEPROM
-    ${CMAKE_SOURCE_DIR}/Drivers/Rs232
-    ${CMAKE_SOURCE_DIR}/Drivers/Sensor
+)
+
+# Stricter warnings for the application code only (HAL/LVGL untouched)
+set_source_files_properties(${APP_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "-Wextra;-Wno-unused-parameter;-Wshadow;-Wdouble-promotion"
 )
 
 # Add project symbols (macros)
