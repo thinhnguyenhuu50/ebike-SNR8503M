@@ -76,8 +76,9 @@ Pin labels matter: the firmware uses the generated `xxx_Pin` /
       **Vrefint Channel**.
    2. User labels: PC1 = **`POT_ADC`**, PC3 = **`EXT_THROTTLE`**,
       PA4 = **`CURR_SENSE`**, PA5 = **`BATT_SENSE`**.
-   3. Parameter Settings → ADC_Settings: Clock Prescaler = PCLK2 divided by 2,
-      Resolution 12 bits, Data Alignment Right, Scan Conversion Mode
+   3. Parameter Settings → ADC_Settings: Clock Prescaler = PCLK2 divided by 2
+      (with APB2 /4 → ADCCLK 21 MHz; use **divided by 4** if APB2 is /2, see
+      step 17 — ADCCLK must stay ≤ 36 MHz), Resolution 12 bits, Data Alignment Right, Scan Conversion Mode
       **Enabled**, Continuous Conversion Mode **Enabled**, Discontinuous
       Disabled, DMA Continuous Requests **Enabled**, End Of Conversion
       Selection = EOC flag at the end of single channel conversion.
@@ -152,8 +153,21 @@ Pin labels matter: the firmware uses the generated `xxx_Pin` /
     16 MHz HSI. HSI drifts up to several percent over temperature, which can
     disturb the 115200 baud links on a bike outdoors. The board has an 8 MHz
     crystal on PH0/PH1 (already set as HSE in the pinout): in *Clock
-    Configuration* select **PLL Source Mux = HSE**, keep /M = 8, ×N = 168,
-    /P = 2 → 168 MHz. Verify the crystal is populated before doing this.
+    Configuration* select **PLL Source Mux = HSE**, then
+    **/M = 4** (8 MHz / 4 = 2 MHz PLL input, the value RM0090 recommends for
+    low jitter), **×N = 168** (VCO 336 MHz), **/P = 2** → SYSCLK 168 MHz.
+    (/M = 8 was only right for the 16 MHz HSI.)
+    1. Typing 168 into HCLK makes CubeMX also change **APB2 Prescaler to /2**.
+       Set it back to **/4** (APB1 /4, APB2 /4: PCLK1 = PCLK2 = 42 MHz,
+       timers 84 MHz), which keeps every peripheral clock identical to the
+       tested build. If you keep APB2 /2 instead, you **must** set ADC1 Clock
+       Prescaler = PCLK2 divided by **4** (step 9.3): ADCCLK would otherwise
+       be 42 MHz, above the 36 MHz maximum of the STM32F407.
+    2. Optional: /Q = 7 gives 48 MHz on the USB/SDIO/RNG clock (unused here,
+       but it clears CubeMX's red marker).
+    3. Verify the 8 MHz crystal is populated before doing this. If HSE does not
+       start, `HAL_RCC_OscConfig` fails → `Error_Handler` → the board resets
+       in a loop with a blank LCD.
 
 ## E. Generate and verify
 
