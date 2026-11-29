@@ -105,9 +105,14 @@ verify; the matching setting is named so you can correct it. Values in
     to match docs/CUBEMX_CHECKLIST.md so the project builds now. CubeMX output
     may differ cosmetically (line order); verify with `git diff` after
     regenerating. The `.ioc` itself was not modified.
-31. **LVGL** submodule is at a v10.0-dev commit; the GUI uses its API
-    (`lv_obj_set_hidden`, `lv_obj_set_checked`, …). Updating LVGL may need small
-    API adjustments.
+31. **LVGL** submodule is at v9.6 (release/v9.6, `lv_conf.h` from its
+    template). `LV_USE_OS = LV_OS_CMSIS_RTOS2` makes LVGL render in its own
+    "swdraw" thread (8 KB stack from the FreeRTOS heap) at
+    `LV_DRAW_THREAD_PRIO = LV_THREAD_PRIO_MID` (= osPriorityNormal, like
+    GUI_Task) — keep it below the Control/EspLink tasks. LVGL memory comes from
+    `malloc` (`LV_STDLIB_CLIB`), which the linker wraps to the thread-safe
+    FreeRTOS heap in external SRAM (`__wrap_malloc` in `Core/Src/freertos.c`).
+    Other LVGL versions may need small API adjustments.
 32. **Touch calibration** is read from the EEPROM by the existing driver
     (`touch_Init`); if the panel was never calibrated, the driver's default
     factors are used and touches may be offset (`touch_Calibrate()` exists but is
