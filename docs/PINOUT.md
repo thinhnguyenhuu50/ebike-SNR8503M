@@ -121,9 +121,32 @@ On-board signals used by the firmware (no wiring needed):
 * **Why the 10 kΩ pull-down:** during reset, flashing, a crash or with the
   STM32 unpowered, PC6 is high-impedance. The pull-down keeps the buffer input
   low → module input low → **motor stopped**.
-* ❌ **Do NOT use** an open-drain output with a pull-up to 5 V, a BSS138
-  "bidirectional level-shifter" board or a TXS0108E: they all have pull-ups,
-  so a resetting/unpowered STM32 would produce **full throttle**.
+* ❌ **Do NOT use** an open-drain output with a pull-up to 5 V, or a ready-made
+  "3.3 V ↔ 5 V logic level converter" module — e.g. the common 4-channel
+  boards sold "for UART / I2C / SPI" (four BSS138 MOSFETs with 10 kΩ pull-ups
+  on both sides) or TXS0108E boards. Their 5 V side is pulled **high** by a
+  resistor: whenever PC6 is not actively driving low (reset, watchdog reset,
+  ST-Link flashing/halt, the first milliseconds after power-on) the module
+  sees a constant 5 V = 100 % duty = **full throttle**. Adding the 10 kΩ
+  pull-down does not fix it (it fights the converter's own pull-up and leaves
+  the output undefined). Such a board is fine for the FG/Hall *inputs*
+  (5 V → 3.3 V), never for this output.
+* **Acceptable substitutes** (push-pull output, TTL-level input, 5 V supply):
+  74HCT125 / 74AHCT125 in DIP-14 or SO-14 — use gate 1: pin 14 VCC = +5 V,
+  pin 7 GND, pin 1 (1OE#) → GND, pin 2 (1A) ← PC6 (with the 10 kΩ to GND),
+  pin 3 (1Y) → 100 Ω → module pin 8; tie the unused pins 4, 5, 9, 10, 12, 13
+  to GND. 74HCT244, 74HCT541 or one gate of a 74HCT08 (both inputs joined)
+  work too. **Not** plain 74HC… (at 5 V it needs ≥ 3.5 V for a guaranteed
+  high, 3.3 V is not enough) and not 74LS… (weak 2.7 V high).
+* **Without a logic IC** — two small NPN transistors (2N3904 / BC547 /
+  S8050), emitters to GND; non-inverting and fail-safe low:
+  * PC6 → 10 kΩ to GND (the pull-down above) → 4.7 kΩ → Q1 base
+  * Q1 collector → 10 kΩ to +5 V, and → 10 kΩ → Q2 base
+  * Q2 collector → 4.7 kΩ to +5 V, and → 100 Ω → SNR8503M pin 8
+
+  PC6 low or floating → Q1 off → Q2 on → pin 8 ≈ 0.1 V (motor off). PC6
+  high → Q1 on → Q2 off → pin 8 = 5 V through 4.7 kΩ. Switching delay is
+  about 1 µs (≈ 0.5 % duty at 5 kHz); no firmware change is needed.
 * For a no-motor bench test PC6 may drive pin 8 directly (3.3 V); never ride
   like that.
 
