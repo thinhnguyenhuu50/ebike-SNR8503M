@@ -145,7 +145,7 @@
 /* ========================================================================== */
 /* Battery voltage sense (PA5): B+ -> R_TOP -> PA5 -> R_BOT -> GND            */
 /* ========================================================================== */
-#define CFG_BATT_SENSE_ENABLE           1
+#define CFG_BATT_SENSE_ENABLE           0
 #define CFG_BATT_DIV_R_TOP_OHM          100000U
 #define CFG_BATT_DIV_R_BOT_OHM          5600U   /* max ~62 V measurable        */
 /* Below this the divider is assumed unconnected (no UV/OV evaluation).      */
