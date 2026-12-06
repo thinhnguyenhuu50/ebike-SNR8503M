@@ -30,7 +30,7 @@
 /* Maximum speed setting (LCD + web UI)                                        */
 /* ========================================================================== */
 #define CFG_MAX_SPEED_MIN_KMH           10      /* lowest selectable limit   */
-#define CFG_MAX_SPEED_MAX_KMH           35      /* highest selectable limit  */
+#define CFG_MAX_SPEED_MAX_KMH           26      /* highest selectable limit  */
 #define CFG_MAX_SPEED_DEFAULT_KMH       15      /* used when EEPROM is blank */
 #define CFG_MAX_SPEED_STEP_KMH          1       /* +/- button step           */
 
@@ -86,7 +86,9 @@
  * duty ~ motor voltage ~ no-load speed. The road speed reached at 100 % duty
  * (wheel off the ground) is used to convert the km/h limit into a duty cap.
  * Measure it during bring-up (docs/BRINGUP.md step 6).                        */
-#define CFG_SPEED_AT_FULL_DUTY_KMH      35U     /* TODO(verify) calibrate      */
+/* Measured on the stand: 25.7 km/h at 100 % duty (bench supply). Rounded UP:
+ * a larger value gives a smaller duty cap, so the bike stays under the limit. */
+#define CFG_SPEED_AT_FULL_DUTY_KMH      26U
 
 #define CFG_LIMIT_MODE_SCALE            0       /* full twist = limit speed    */
 #define CFG_LIMIT_MODE_CLAMP            1       /* output = min(twist, cap)    */
