@@ -54,8 +54,8 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
    not flashed yet). Turn VR1 fully counter-clockwise → state READY.
 5. **PWM on PC6 (P11-6)** with the scope, VR1 at minimum: flat 0 V.
    Turn VR1 up: 5 kHz PWM, duty from 10 % to ~(10 % + 90 % × cap) — with the
-   default 15 km/h limit and 35 km/h calibration, full VR1 gives
-   10 % + 90 % × 42.9 % ≈ 48.6 %. The THR/OUT bars and "PWM" value follow,
+   default 15 km/h limit and the shipped `CFG_SPEED_CAL_TABLE`, full VR1
+   gives ≈ 71.9 %. The THR/OUT bars and "PWM" value follow,
    ramping over ~2 s.
 6. **Arming**: set VR1 to mid-travel, press the board RESET: output stays
    0 V, LCD "Release throttle to arm"; turn VR1 to minimum → READY.
@@ -124,11 +124,15 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
 3. Direction wrong? Swap with the CW/CCW link (pin 11 open/GND), power off.
 4. **Wheel calibration** — makes the displayed km/h and rpm correct. See
    [Wheel calibration in detail](#wheel-calibration-in-detail) below.
-5. **Speed calibration**: max speed 35, VR1 to maximum, read the steady wheel
-   speed on the LCD → set `CFG_SPEED_AT_FULL_DUTY_KMH` to that value (no-load
-   top speed). Rebuild, flash.
+5. **Speed calibration**: set the max speed to the highest value, raise VR1
+   in steps and, at each step, note the PWM duty and the steady wheel speed
+   shown on the LCD (e.g. ≈ 45 %, 60 %, 80 %, 100 %). Enter the pairs in
+   `CFG_SPEED_CAL_TABLE` as {duty ‰, speed in 0.1 km/h}. Do **not** assume
+   speed is proportional to duty: the wheel only starts turning well above
+   the 10 % minimum duty. Rebuild, flash, and check that each limit is now
+   reached (step 6).
 6. Limit test: max speed 15 km/h, full throttle → speed settles at or below
-   15 km/h (no-load speed is ~linear in duty); limiter shows ACTIVE only if
+   15 km/h (open-loop cap from the calibration table); limiter shows ACTIVE only if
    the governor intervenes.
 7. Brake test while turning: pull the lever → PWM 0 immediately, motor coasts.
 8. Fault tests: unplug the external throttle while selected → THR fault, output
@@ -250,7 +254,7 @@ so it is only meaningful after this calibration.
 2. First ride: max speed 10 km/h, external throttle, empty area, helmet. Check
    brake cut-off on both levers, release-to-arm behaviour, display readability.
 3. Increase the limit in small steps; verify the speed shown against a GPS
-   phone app and re-tune `CFG_SPEED_AT_FULL_DUTY_KMH` /
+   phone app and re-tune `CFG_SPEED_CAL_TABLE` /
    `CFG_WHEEL_CIRCUMFERENCE_MM` if needed.
 
 ## Acceptance checklist

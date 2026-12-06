@@ -83,12 +83,20 @@
 /* Speed limiting                                                             */
 /* ========================================================================== */
 /* The SNR8503M runs open loop by default (manual, "Speed control mode"):
- * duty ~ motor voltage ~ no-load speed. The road speed reached at 100 % duty
- * (wheel off the ground) is used to convert the km/h limit into a duty cap.
- * Measure it during bring-up (docs/BRINGUP.md step 6).                        */
-/* Measured on the stand: 25.7 km/h at 100 % duty (bench supply). Rounded UP:
- * a larger value gives a smaller duty cap, so the bike stays under the limit. */
-#define CFG_SPEED_AT_FULL_DUTY_KMH      26U
+ * duty ~ motor voltage ~ no-load speed, but the wheel only starts turning
+ * well above the 10 % minimum duty. The km/h limit is therefore converted
+ * into a duty cap through this table of MEASURED points (wheel off the
+ * ground, steady speed read on the LCD): { PWM duty permille, speed 0.1 km/h }.
+ * Strictly increasing in both columns, >= 2 points. Between points the curve
+ * is linear; outside the table the end segments are extrapolated.
+ * Re-measure after changing battery voltage, motor or wheel
+ * (docs/BRINGUP.md stage 5 step 5).                                          */
+#define CFG_SPEED_CAL_TABLE  {     \
+        { 445U,  55U },  /* 44.5 % ->  5.5 km/h */ \
+        { 620U, 114U },  /* 62.0 % -> 11.4 km/h */ \
+        { 790U, 176U },  /* 79.0 % -> 17.6 km/h */ \
+        {1000U, 256U },  /* 100 %  -> 25.6 km/h */ \
+    }
 
 #define CFG_LIMIT_MODE_SCALE            0       /* full twist = limit speed    */
 #define CFG_LIMIT_MODE_CLAMP            1       /* output = min(twist, cap)    */
@@ -258,7 +266,6 @@ _Static_assert(CFG_EXT_THR_FAULT_LOW_MV < CFG_EXT_THR_MIN_MV &&
                CFG_EXT_THR_MIN_MV < CFG_EXT_THR_MAX_MV &&
                CFG_EXT_THR_MAX_MV < CFG_EXT_THR_FAULT_HIGH_MV, "ext throttle window");
 _Static_assert(CFG_THROTTLE_DEADBAND_PERMILLE < 200U, "deadband too large");
-_Static_assert(CFG_SPEED_AT_FULL_DUTY_KMH > 0U, "speed at full duty must be > 0");
 _Static_assert(CFG_MOTOR_POLE_PAIRS > 0U && CFG_MOTOR_GEAR_RATIO_X100 > 0U &&
                CFG_WHEEL_CIRCUMFERENCE_MM > 0U, "motor geometry");
 _Static_assert(CFG_BATT_UV_MV < CFG_BATT_UV_RECOVER_MV &&

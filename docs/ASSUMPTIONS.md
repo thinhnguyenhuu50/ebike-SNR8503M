@@ -56,8 +56,10 @@ verify; the matching setting is named so you can correct it. Values in
 15. **Wheel circumference** `CFG_WHEEL_CIRCUMFERENCE_MM` = 1200 mm, from the
     tyre size 14 × 2.50 (ETRTO 64-254): π × (254 + 2 × 64) mm. Nominal value;
     a roll-out under load may read slightly lower.
-16. **TODO – speed at 100 % duty** `CFG_SPEED_AT_FULL_DUTY_KMH` = 35 km/h —
-    determines how the km/h limit becomes a duty cap. Calibrate on the stand.
+16. **Speed vs duty** `CFG_SPEED_CAL_TABLE` — measured on the stand (bench
+    supply): 44.5 % → 5.5, 62 % → 11.4, 79 % → 17.6, 100 % → 25.6 km/h.
+    Determines how the km/h limit becomes a duty cap. Re-measure with the
+    real battery (speed scales with battery voltage).
 17. **TODO – battery** assumed 36 V nominal (10S Li-ion): UV 31.0 V
     (recover 33.0 V), OV 44.0 V. For 48 V (13S) use e.g. UV 40.0 V / recover
     42.0 V / OV 56.0 V (divider range 62 V is fine).

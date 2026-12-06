@@ -12,6 +12,7 @@
 #include "crc16.h"
 #include "protocol.h"
 #include "motor_sense.h"
+#include "speed_cal.h"
 
 static int fails;
 static int crc_ok(const char *frame, size_t n) { /* frame incl. CR LF */
@@ -32,6 +33,26 @@ static void update(motor_t *m) { fakeTIM5.CNT = t_us; fake_tick = t_us / 1000; m
 int main(void) {
     /* CRC check value of CRC-16/CCITT-FALSE */
     CHECK(crc16_ccitt("123456789", 9) == 0x29B1);
+
+    /* Speed limit calibration: the cap must reproduce the measured table */
+    CHECK(speed_cal_table_valid());
+    CHECK(speed_cal_duty_for_speed(55) == 445);
+    CHECK(speed_cal_duty_for_speed(176) == 790);
+    CHECK(speed_cal_duty_for_speed(256) == 1000);
+    CHECK(speed_cal_duty_for_speed(300) == 1000);            /* clamped */
+    CHECK(speed_cal_duty_for_speed(0) >= CFG_PWM_DUTY_MIN_PERMILLE);
+    { uint16_t d10 = speed_cal_duty_for_speed(100);           /* ~57.8 % */
+      CHECK(d10 > 570 && d10 < 585); }
+    CHECK(speed_cal_output_cap(26) == 1000);
+    CHECK(speed_cal_output_cap(30) == 1000);
+    for (uint8_t k = CFG_MAX_SPEED_MIN_KMH; k < CFG_MAX_SPEED_MAX_KMH; k++)
+        CHECK(speed_cal_output_cap(k) < speed_cal_output_cap(k + 1));
+    { /* cap -> duty as control.c maps it (output_to_duty) */
+      uint32_t c = speed_cal_output_cap(15);
+      uint32_t d = CFG_PWM_DUTY_MIN_PERMILLE + c * (CFG_PWM_DUTY_MAX_PERMILLE - CFG_PWM_DUTY_MIN_PERMILLE) / 1000U;
+      printf("limit 15 km/h -> cap %lu, duty %lu\n", (unsigned long)c, (unsigned long)d);
+      CHECK(d >= 710 && d <= 725); }
+    CHECK(speed_cal_full_duty_dkmh() == 256);
 
     /* TEL round trip */
     telemetry_t t = {0};

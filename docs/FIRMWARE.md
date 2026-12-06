@@ -89,8 +89,14 @@ The firmware therefore drives pin 8 with a **5 kHz PWM** (middle of the
 3. **Arming interlock**: after boot, brake, a cutting fault or a source change
    the input must be ≤ deadband for 200 ms before the output is enabled
    ("Release throttle to arm" on the LCD).
-4. **Speed limit (open loop)**: `cap = max_speed / CFG_SPEED_AT_FULL_DUTY_KMH`
-   (35 km/h by default → 25 km/h limit = 71.4 % cap).
+4. **Speed limit (open loop)**: the limit is looked up in the measured
+   calibration table `CFG_SPEED_CAL_TABLE` ({duty ‰, speed 0.1 km/h} pairs,
+   linear between points, `App/Control/speed_cal.c`) to get the duty that
+   gives that speed, then converted back to the 0…100 % output scale:
+   `cap = (duty_for(max_speed) − DMIN) / (DMAX − DMIN)`. A table is needed
+   because the wheel only starts turning at ≈ 30 % duty, not at DMIN = 10 %:
+   assuming speed ∝ (duty − 10 %) made the bike reach only ~55–90 % of the
+   set limit. Current table: 15 km/h limit → duty 71.9 % → cap 68.8 %.
    `CFG_LIMIT_MODE_SCALE` (default): full twist = cap, so the whole throttle
    travel is usable. `CFG_LIMIT_MODE_CLAMP`: `min(input, cap)`.
 5. **Over-speed governor (closed loop, FG speed)**: if the measured speed
@@ -101,8 +107,8 @@ The firmware therefore drives pin 8 with a **5 kHz PWM** (middle of the
 6. **Ramp**: up 50 %/s (0→100 % in 2 s), down 250 %/s; brake and cutting
    faults bypass the ramp (output 0 immediately).
 
-Example with defaults (limit 25 km/h, external throttle at 60 % after deadband):
-`target = 60 % × 71.4 % = 42.9 %` → `duty = 10 % + 42.9 % × 90 % = 48.6 %`.
+Example with defaults (limit 15 km/h, external throttle at 60 % after deadband):
+`target = 60 % × 68.8 % = 41.3 %` → `duty = 10 % + 41.3 % × 90 % = 47.2 %`.
 
 ## 5. Safety behaviour
 

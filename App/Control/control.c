@@ -14,6 +14,7 @@
 #include "motor_sense.h"
 #include "safety.h"
 #include "settings.h"
+#include "speed_cal.h"
 #include "supervisor.h"
 #include "telemetry.h"
 #include "throttle_out.h"
@@ -167,6 +168,9 @@ void control_task(void *argument)
     LOG_I("CTRL", "control loop started, source %s, max %u km/h, PWM %lu Hz",
           app_src_name(s_ctrl.active_src), (unsigned)settings_get_max_speed(),
           (unsigned long)throttle_out_freq_hz());
+    if (!speed_cal_table_valid()) {
+        LOG_E("CTRL", "CFG_SPEED_CAL_TABLE invalid (order/duty range): output held at 0");
+    }
 
     supervisor_register(HB_CONTROL, CFG_WDG_CONTROL_TIMEOUT_MS);
     uint32_t next = osKernelGetTickCount();
@@ -278,8 +282,7 @@ void control_task(void *argument)
         }
 
         /* ---------------- speed limit ---------------- */
-        uint32_t cap = ((uint32_t)max_kmh * 1000U) / CFG_SPEED_AT_FULL_DUTY_KMH;
-        cap = APP_MIN(cap, 1000U);
+        const uint32_t cap = speed_cal_output_cap(max_kmh);
         uint32_t target;
         bool limiting = false;
 #if CFG_LIMIT_MODE == CFG_LIMIT_MODE_SCALE

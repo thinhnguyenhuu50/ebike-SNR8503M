@@ -9,6 +9,7 @@
 extern "C" {
 #include "main.h"
 #include "protocol.h"
+#include "config.h"
 }
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -30,7 +31,9 @@ int main() {
     n = proto_build_inf(buf, sizeof buf, 78); strip(buf);
     CHECK(link::parseFrame(buf, f) && f.type == link::FrameType::INF);
     CHECK(link::kvToJson(f.fields, f.seq, json, sizeof json)); printf("INF json: %s\n", json);
-    CHECK(strstr(json, "\"fw\":\"1.0.0\"") && strstr(json, "\"smax\":35"));
+    char smax[16];
+    snprintf(smax, sizeof smax, "\"smax\":%d", (int)CFG_MAX_SPEED_MAX_KMH);
+    CHECK(strstr(json, "\"fw\":\"1.0.0\"") && strstr(json, smax));
     // STM32 LOG with tricky characters -> JSON
     log_entry_t e = {}; e.ms = 1234; e.level = 3; strcpy(e.tag, "SAFE"); strcpy(e.msg, "quote \" back\\slash, comma * star");
     n = proto_build_log(buf, sizeof buf, 79, &e); strip(buf);

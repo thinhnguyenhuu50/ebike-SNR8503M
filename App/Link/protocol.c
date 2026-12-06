@@ -14,6 +14,7 @@
 #include "board.h"
 #include "control.h"
 #include "settings.h"
+#include "speed_cal.h"
 #include "throttle_out.h"
 
 /* -------------------------------------------------------------------------- */
@@ -179,7 +180,7 @@ size_t proto_build_inf(char *buf, size_t cap, uint32_t seq)
                (unsigned)CFG_PWM_DUTY_MIN_PERMILLE, (unsigned)CFG_PWM_DUTY_MAX_PERMILLE);
     app_printf(&a, ",pp=%u,gear=%u,circ=%u,vfull=%u,hall=%u,batt=%u,curr=%u,remote=%u,rst=%u",
                (unsigned)CFG_MOTOR_POLE_PAIRS, (unsigned)CFG_MOTOR_GEAR_RATIO_X100,
-               (unsigned)CFG_WHEEL_CIRCUMFERENCE_MM, (unsigned)CFG_SPEED_AT_FULL_DUTY_KMH,
+               (unsigned)CFG_WHEEL_CIRCUMFERENCE_MM, (unsigned)((speed_cal_full_duty_dkmh() + 5U) / 10U),
                (unsigned)CFG_HALL_TAP_ENABLE, (unsigned)CFG_BATT_SENSE_ENABLE,
                (unsigned)CFG_CURRENT_SENSE_ENABLE, (unsigned)CFG_ALLOW_REMOTE_THROTTLE,
                (unsigned)board_reset_cause());

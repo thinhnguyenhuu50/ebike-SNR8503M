@@ -96,7 +96,7 @@ Values are integers or simple tokens (`[A-Za-z0-9._-]`).
 | `proto` | protocol version (1) |
 | `smin`, `smax`, `sstep` | allowed max-speed range and step, km/h |
 | `pwmhz`, `dmin`, `dmax` | PWM frequency, min/max duty ‰ |
-| `pp`, `gear`, `circ`, `vfull` | pole pairs, gear ratio ×100, wheel circumference mm, speed at 100 % duty km/h |
+| `pp`, `gear`, `circ`, `vfull` | pole pairs, gear ratio ×100, wheel circumference mm, speed at 100 % duty km/h (from `CFG_SPEED_CAL_TABLE`) |
 | `hall`, `batt`, `curr`, `remote` | optional features enabled (0/1) |
 | `rst` | reset cause: 1 power-on, 2 brown-out, 3 pin, 4 software, 5 IWDG, 6 WWDG, 7 low-power |
 

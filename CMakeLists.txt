@@ -45,6 +45,7 @@ set(APP_SOURCES
     App/Common/app_types.c
     App/Common/crc16.c
     App/Control/control.c
+    App/Control/speed_cal.c
     App/Control/telemetry.c
     App/GUI/gui.c
     App/GUI/gui_screens.c
