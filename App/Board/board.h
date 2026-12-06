@@ -60,6 +60,12 @@ void board_wdg_refresh(void);
 void board_i2c_lock(void);
 void board_i2c_unlock(void);
 
+/** Unsticks I2C1 after a failed transfer (call with the I2C lock held):
+ *  de-initialises the peripheral, clocks up to 9 SCL pulses until the slave
+ *  releases SDA, generates a STOP, resets I2C1 through RCC and re-initialises
+ *  it (STM32F4 errata 2.14.7 procedure). */
+void board_i2c_recover(void);
+
 /** ESP12_BUSY (PF9) is driven high by the ESP firmware when it is ready. */
 bool board_esp_ready(void);
 /** ESP12_PWR (PF10): true = ESP powered (default after reset). */

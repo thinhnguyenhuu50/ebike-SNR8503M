@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "cmsis_os.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include "i2c.h"
 #include "config.h"
 #include "board.h"
@@ -16,8 +18,15 @@
 
 #define SETTINGS_MAGIC    0x45424B31UL /* "EBK1" */
 #define SETTINGS_VERSION  1U
-#define EE_TIMEOUT_MS     20U
-#define EE_WRITE_CYCLE_MS 10U          /* t_WR max 5 ms; poll up to 10 ms */
+/* HAL I2C timeouts count wall time from the start of the call. The Service
+ * task that saves the settings has the lowest priority, so it can be
+ * preempted for several ms in the middle of a transfer: a short timeout then
+ * expires although the bus is fine, and HAL_I2C_IsDeviceReady() even returns
+ * with a START still pending, which locks I2C1 up (every later transfer
+ * fails). Keep these generous; a real failure triggers a bus recovery.      */
+#define EE_XFER_TIMEOUT_MS 100U
+#define EE_WRITE_CYCLE_MS  25U         /* t_WR max 5 ms (10 ms on clones)   */
+#define EE_ATTEMPTS        2U          /* per operation, bus reset between  */
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;
@@ -44,35 +53,70 @@ static bool             s_storage_ok = true;
 static uint8_t s_saved_speed = 0xFFU;
 static uint8_t s_saved_source = 0xFFU;
 
+static void ee_delay_ms(uint32_t ms)
+{
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        osDelay(ms); /* let other tasks run during the EEPROM write cycle */
+    } else {
+        HAL_Delay(ms);
+    }
+}
+
+/* Acknowledge polling: the device NACKs its address while the internal write
+ * cycle runs. Bounded by elapsed time, not by a number of polls. */
+static bool ee_wait_write_cycle(void)
+{
+    const uint32_t start = HAL_GetTick();
+    for (;;) {
+        if (HAL_I2C_IsDeviceReady(&hi2c1, CFG_EEPROM_I2C_ADDR, 1U, EE_XFER_TIMEOUT_MS) == HAL_OK) {
+            return true;
+        }
+        if ((HAL_GetTick() - start) >= EE_WRITE_CYCLE_MS) {
+            return false;
+        }
+        ee_delay_ms(1U);
+    }
+}
+
+static bool ee_access(bool write, uint16_t addr, void *buf, uint16_t len)
+{
+    for (uint32_t attempt = 1U; attempt <= EE_ATTEMPTS; attempt++) {
+        board_i2c_lock();
+        HAL_StatusTypeDef st;
+        if (write) {
+            st = HAL_I2C_Mem_Write(&hi2c1, CFG_EEPROM_I2C_ADDR, addr, I2C_MEMADD_SIZE_16BIT,
+                                   (uint8_t *)buf, len, EE_XFER_TIMEOUT_MS);
+            if (st == HAL_OK && !ee_wait_write_cycle()) {
+                st = HAL_TIMEOUT;
+            }
+        } else {
+            st = HAL_I2C_Mem_Read(&hi2c1, CFG_EEPROM_I2C_ADDR, addr, I2C_MEMADD_SIZE_16BIT,
+                                  (uint8_t *)buf, len, EE_XFER_TIMEOUT_MS);
+        }
+        const uint32_t err = hi2c1.ErrorCode;
+        if (st != HAL_OK) {
+            board_i2c_recover();
+        }
+        board_i2c_unlock();
+
+        if (st == HAL_OK) {
+            return true;
+        }
+        LOG_W("SET", "EEPROM %s at 0x%04X failed (HAL %u, I2C error 0x%02lX, try %lu) - bus reset",
+              write ? "write" : "read", (unsigned)addr, (unsigned)st, (unsigned long)err,
+              (unsigned long)attempt);
+    }
+    return false;
+}
+
 static bool ee_read(uint16_t addr, void *buf, uint16_t len)
 {
-    board_i2c_lock();
-    HAL_StatusTypeDef st = HAL_I2C_Mem_Read(&hi2c1, CFG_EEPROM_I2C_ADDR, addr,
-                                            I2C_MEMADD_SIZE_16BIT, (uint8_t *)buf, len,
-                                            EE_TIMEOUT_MS);
-    board_i2c_unlock();
-    return st == HAL_OK;
+    return ee_access(false, addr, buf, len);
 }
 
 static bool ee_write(uint16_t addr, const void *buf, uint16_t len)
 {
-    board_i2c_lock();
-    HAL_StatusTypeDef st = HAL_I2C_Mem_Write(&hi2c1, CFG_EEPROM_I2C_ADDR, addr,
-                                             I2C_MEMADD_SIZE_16BIT, (uint8_t *)buf, len,
-                                             EE_TIMEOUT_MS);
-    if (st == HAL_OK) {
-        /* Acknowledge polling: the device NACKs while the write cycle runs. */
-        st = HAL_TIMEOUT;
-        for (uint32_t i = 0; i < EE_WRITE_CYCLE_MS; i++) {
-            if (HAL_I2C_IsDeviceReady(&hi2c1, CFG_EEPROM_I2C_ADDR, 1, 2) == HAL_OK) {
-                st = HAL_OK;
-                break;
-            }
-            HAL_Delay(1);
-        }
-    }
-    board_i2c_unlock();
-    return st == HAL_OK;
+    return ee_access(true, addr, (void *)buf, len);
 }
 
 static bool record_valid(const settings_record_t *r)
@@ -203,9 +247,15 @@ void settings_service(uint32_t now_ms)
 
     const uint16_t addr = s_next_slot_b ? CFG_EEPROM_SETTINGS_ADDR_B : CFG_EEPROM_SETTINGS_ADDR_A;
     settings_record_t check;
-    bool ok = ee_write(addr, &r, sizeof(r)) && ee_read(addr, &check, sizeof(check)) &&
-              memcmp(&r, &check, sizeof(r)) == 0;
-    if (ok) {
+    const char *why = NULL;
+    if (!ee_write(addr, &r, sizeof(r))) {
+        why = "write";
+    } else if (!ee_read(addr, &check, sizeof(check))) {
+        why = "read-back";
+    } else if (memcmp(&r, &check, sizeof(r)) != 0) {
+        why = "verify mismatch";
+    }
+    if (why == NULL) {
         s_seq = r.seq;
         s_next_slot_b = !s_next_slot_b;
         s_saved_speed = speed;
@@ -217,7 +267,8 @@ void settings_service(uint32_t now_ms)
         s_storage_ok = false;
         s_dirty = true; /* retry after another delay */
         s_dirty_since = now_ms;
-        LOG_E("SET", "EEPROM write failed (slot 0x%04X)", (unsigned)addr);
+        LOG_E("SET", "EEPROM write failed (slot 0x%04X, %s) - retry in %u ms", (unsigned)addr, why,
+              (unsigned)CFG_SETTINGS_SAVE_DELAY_MS);
     }
 }
 

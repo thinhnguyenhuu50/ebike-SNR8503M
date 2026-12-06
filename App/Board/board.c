@@ -9,6 +9,7 @@
 
 #include "cmsis_os.h"
 #include "iwdg.h"
+#include "i2c.h"
 #include "config.h"
 #include "app_crit.h"
 #include "throttle_out.h"
@@ -173,6 +174,55 @@ void board_i2c_lock(void)
         xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
         (void)osMutexAcquire(s_i2c_mutex, osWaitForever);
     }
+}
+
+/* Roughly 'us' microseconds of busy waiting (bit-banged bus recovery). */
+static void i2c_delay_us(uint32_t us)
+{
+    volatile uint32_t n = (SystemCoreClock / 4000000U) * us;
+    while (n-- > 0U) {
+    }
+}
+
+void board_i2c_recover(void)
+{
+    /* I2C1 is on PB6 (SCL) / PB7 (SDA), see Core/Src/i2c.c. */
+    const uint16_t scl = GPIO_PIN_6;
+    const uint16_t sda = GPIO_PIN_7;
+
+    (void)HAL_I2C_DeInit(&hi2c1);
+
+    GPIO_InitTypeDef g = { 0 };
+    g.Pin = scl | sda;
+    g.Mode = GPIO_MODE_OUTPUT_OD;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_WritePin(GPIOB, scl | sda, GPIO_PIN_SET);
+    HAL_GPIO_Init(GPIOB, &g);
+    i2c_delay_us(10U);
+
+    /* A slave stuck in the middle of a byte holds SDA low: clock it out. */
+    for (uint32_t i = 0; i < 9U && HAL_GPIO_ReadPin(GPIOB, sda) == GPIO_PIN_RESET; i++) {
+        HAL_GPIO_WritePin(GPIOB, scl, GPIO_PIN_RESET);
+        i2c_delay_us(5U);
+        HAL_GPIO_WritePin(GPIOB, scl, GPIO_PIN_SET);
+        i2c_delay_us(5U);
+    }
+    /* STOP condition: SDA low -> high while SCL is high. */
+    HAL_GPIO_WritePin(GPIOB, sda, GPIO_PIN_RESET);
+    i2c_delay_us(5U);
+    HAL_GPIO_WritePin(GPIOB, scl, GPIO_PIN_SET);
+    i2c_delay_us(5U);
+    HAL_GPIO_WritePin(GPIOB, sda, GPIO_PIN_SET);
+    i2c_delay_us(5U);
+
+    /* Reset the peripheral (clears a stuck BUSY/MSL/START state), then let
+     * HAL_I2C_Init -> HAL_I2C_MspInit restore the pins and the settings. */
+    __HAL_RCC_I2C1_CLK_ENABLE();
+    __HAL_RCC_I2C1_FORCE_RESET();
+    __HAL_RCC_I2C1_RELEASE_RESET();
+    hi2c1.State = HAL_I2C_STATE_RESET;
+    (void)HAL_I2C_Init(&hi2c1);
 }
 
 void board_i2c_unlock(void)
