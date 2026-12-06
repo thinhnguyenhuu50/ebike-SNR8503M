@@ -103,10 +103,12 @@
 /* Motor / wheel geometry (speed and RPM computation)                         */
 /* Manual: "Speed RPM = FG frequency Hz * 60 / pole pairs".                   */
 /* ========================================================================== */
-#define CFG_MOTOR_POLE_PAIRS            23U     /* TODO(verify) Kingbike motor */
+#define CFG_MOTOR_POLE_PAIRS            26U     /* calibrated: 26 pole pairs   */
 /* Wheel turns = rotor turns / gear ratio. 100 = direct drive (gearless hub). */
 #define CFG_MOTOR_GEAR_RATIO_X100       100U    /* TODO(verify)                */
-#define CFG_WHEEL_CIRCUMFERENCE_MM      1590U   /* TODO(verify) roll-out test  */
+/* Tyre 14 x 2.50 (ETRTO 64-254): pi * (254 + 2 * 64) mm = 1200 mm nominal.
+ * A loaded tyre rolls slightly shorter; refine with a roll-out if needed.   */
+#define CFG_WHEEL_CIRCUMFERENCE_MM      1200U
 /* No FG rising edge for this long -> speed is reported as 0.                 */
 #define CFG_FG_TIMEOUT_MS               1500U
 /* EXTI storm guard: more edges than this in one control cycle masks the line

@@ -93,7 +93,7 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
    board off → 0 V.
 2. Fit the FG divider (§4.2). Feed a 0–5 V square wave (function generator or a
    spare GPIO) of 100 Hz into the divider: `status` shows a speed; with
-   23 pole pairs / 1590 mm, 100 Hz ≈ 24.9 km/h, 261 rpm.
+   26 pole pairs / 1200 mm, 100 Hz ≈ 16.6 km/h, 231 rpm.
 3. Simulate an SNR8503M fault: 4 × (200 ms low, 200 ms high) then 2 s high,
    repeated: after two groups the LCD shows `MOD4(locked rotor)` and state FAULT.
 4. External throttle (§4.4): released ≈ 0.8 V → 0 %, full ≈ 4.2 V → 100 %

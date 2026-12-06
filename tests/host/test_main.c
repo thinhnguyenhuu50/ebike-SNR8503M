@@ -86,11 +86,14 @@ int main(void) {
     strcpy(cmd, "CMD,5,MAXSPD,25*1234"); CHECK(!proto_parse(cmd, &f));
     strcpy(cmd, "$CMD,5,MAXSPD,25*12G4"); CHECK(!proto_parse(cmd, &f));
 
-    /* ---------- FG: normal rotation at 25 km/h (pp 23, direct drive, 1590 mm) ---------- */
+    /* ---------- FG: normal rotation at 25 km/h (geometry from config.h) ---------- */
+    /* FG period [us] = 360000 * circ_mm / (km/h * pole_pairs * gear_x100) */
+    const uint32_t fg_half_us = (uint32_t)((360000ULL * CFG_WHEEL_CIRCUMFERENCE_MM) /
+                                           (25ULL * CFG_MOTOR_POLE_PAIRS * CFG_MOTOR_GEAR_RATIO_X100) / 2U);
     motor_t m;
     motor_sense_init();
     t_us = 1000000;
-    for (int i = 0; i < 200; i++) { fg_level(1, 4979); fg_level(0, 4979); update(&m); }  /* 100.4 Hz, control loop every ~10 ms */
+    for (int i = 0; i < 200; i++) { fg_level(1, fg_half_us); fg_level(0, fg_half_us); update(&m); }  /* control loop every ~10 ms */
     printf("normal: speed %u.%u km/h rpm %u valid %d fault %u\n", m.speed_dkmh/10, m.speed_dkmh%10, m.motor_rpm, m.speed_valid, m.module_fault);
     CHECK(m.speed_valid && m.speed_dkmh >= 248 && m.speed_dkmh <= 252 && m.module_fault == 0);
     /* stop: no more edges -> speed decays then 0 after timeout */

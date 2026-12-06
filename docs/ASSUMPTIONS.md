@@ -48,14 +48,14 @@ verify; the matching setting is named so you can correct it. Values in
 
 ## Motor, wheel, battery (Kingbike e-bike)
 
-13. **TODO – motor pole pairs** `CFG_MOTOR_POLE_PAIRS` = 23 (typical
-    gearless/direct-drive hub motor, 46 magnets). Geared hubs typically have
-    8–10 pole pairs.
+13. **Motor pole pairs** `CFG_MOTOR_POLE_PAIRS` = 26 (calibrated on the
+    actual motor).
 14. **TODO – gear ratio** `CFG_MOTOR_GEAR_RATIO_X100` = 100 (direct drive).
     Geared hubs ≈ 440–500. Measure both 13 and 14 together with the `fg`
     console command (docs/BRINGUP.md stage 5.4).
-15. **TODO – wheel circumference** `CFG_WHEEL_CIRCUMFERENCE_MM` = 1590 mm
-    (≈ 20″ tyre). Measure with a roll-out.
+15. **Wheel circumference** `CFG_WHEEL_CIRCUMFERENCE_MM` = 1200 mm, from the
+    tyre size 14 × 2.50 (ETRTO 64-254): π × (254 + 2 × 64) mm. Nominal value;
+    a roll-out under load may read slightly lower.
 16. **TODO – speed at 100 % duty** `CFG_SPEED_AT_FULL_DUTY_KMH` = 35 km/h —
     determines how the km/h limit becomes a duty cap. Calibrate on the stand.
 17. **TODO – battery** assumed 36 V nominal (10S Li-ion): UV 31.0 V
