@@ -1,6 +1,9 @@
 /**
  * @file    console.c
- * @brief   RS232 command console (replaces Drivers/Rs232).
+ * @brief   RS232 command console (replaces Drivers/Rs232). The same commands
+ *          also arrive from the web page through the ESP link ($CMD CON,...);
+ *          those lines are handed over to this task and run here, so every
+ *          command always executes in the CommandParser task context.
  */
 #include "console.h"
 
@@ -11,6 +14,7 @@
 #include <strings.h>
 
 #include "cmsis_os.h"
+#include "app_crit.h"
 #include "usart.h"
 #include "config.h"
 #include "board.h"
@@ -25,6 +29,10 @@
 #define RX_DMA_SIZE      128U
 #define CON_LINE_MAX         (PROTO_LINE_MAX)
 #define RESTART_MARKER   0xFFFFU
+#define REMOTE_MARKER    0xFFFEU   /* wake-up: a web console line is pending */
+/* A repeated CON frame with the same sequence number inside this window is a
+ * retry of the ESP (lost ACK) and is not executed twice.                    */
+#define REMOTE_DUP_MS    2000U
 
 /* Queue created by CubeMX (3 x uint16_t); used only as a wake-up signal. */
 extern osMessageQueueId_t uartRxQueueHandle;
@@ -33,6 +41,15 @@ static uint8_t  s_rx_dma[RX_DMA_SIZE];
 static uint32_t s_rx_tail;
 static char     s_line[CON_LINE_MAX + 1U];
 static uint32_t s_line_len;
+
+/* Single-slot mailbox for a console line from the web (ESP link task ->
+ * CommandParser task), protected by app_crit. */
+static char           s_remote_line[CON_LINE_MAX + 1U];
+static volatile bool  s_remote_pending;
+static cmd_origin_t   s_remote_origin;
+static uint32_t       s_remote_last_seq;
+static uint32_t       s_remote_last_ms;
+static bool           s_remote_seen;
 
 static void start_rx(void)
 {
@@ -118,7 +135,7 @@ static void cmd_tasks(void)
     vPortFree(st);
 }
 
-static void exec_line(char *line)
+static void exec_line(char *line, cmd_origin_t origin)
 {
     /* trim */
     while (*line == ' ' || *line == '\t') {
@@ -131,8 +148,15 @@ static void exec_line(char *line)
     if (len == 0U) {
         return;
     }
+    if (origin != ORIGIN_RS232) {
+        LOG_I("CON", "web> %s", line); /* echo, so the web log shows what ran */
+    }
 
     if (line[0] == '$') {
+        if (origin != ORIGIN_RS232) {
+            LOG_W("CON", "protocol frames are only accepted on RS232");
+            return;
+        }
         proto_frame_t f;
         char text[48];
         if (!proto_parse(line, &f)) {
@@ -162,7 +186,7 @@ static void exec_line(char *line)
         char *end = NULL;
         long v = (arg != NULL) ? strtol(arg, &end, 10) : -1;
         if (arg == NULL || end == arg || *end != '\0' || v < 0 || v > 255 ||
-            !settings_set_max_speed((uint8_t)v, ORIGIN_RS232)) {
+            !settings_set_max_speed((uint8_t)v, origin)) {
             LOG_W("CON", "usage: max <%u..%u>", (unsigned)CFG_MAX_SPEED_MIN_KMH,
                   (unsigned)CFG_MAX_SPEED_MAX_KMH);
         }
@@ -174,7 +198,7 @@ static void exec_line(char *line)
             else if (!strcasecmp(arg, "remote") || !strcmp(arg, "2")) src = THR_SRC_REMOTE;
         }
         const char *why = NULL;
-        if (src == THR_SRC_COUNT || !control_request_source(src, ORIGIN_RS232, &why)) {
+        if (src == THR_SRC_COUNT || !control_request_source(src, origin, &why)) {
             LOG_W("CON", "usage: src pot|ext (%s)", (why != NULL) ? why : "invalid");
         }
     } else if (!strcasecmp(cmd, "fg")) {
@@ -213,7 +237,7 @@ static void feed(char ch)
     if (ch == '\r' || ch == '\n') {
         if (s_line_len > 0U) {
             s_line[s_line_len] = '\0';
-            exec_line(s_line);
+            exec_line(s_line, ORIGIN_RS232);
         }
         s_line_len = 0U;
     } else if (ch == '\b' || ch == 0x7F) {
@@ -225,6 +249,63 @@ static void feed(char ch)
     }
 }
 
+/* Called from the ESP link task (protocol.c, "CON" command). Only queues the
+ * line: the command itself runs in the CommandParser task. */
+ack_code_t proto_on_console(cmd_origin_t origin, uint32_t seq, const char *line,
+                            char *text, size_t cap)
+{
+    const uint32_t now = HAL_GetTick();
+    bool busy = false;
+    bool duplicate = false;
+
+    app_crit_t c = app_crit_enter();
+    if (s_remote_seen && seq == s_remote_last_seq && (now - s_remote_last_ms) < REMOTE_DUP_MS) {
+        duplicate = true;
+    } else if (s_remote_pending) {
+        busy = true;
+    } else {
+        strncpy(s_remote_line, line, CON_LINE_MAX);
+        s_remote_line[CON_LINE_MAX] = '\0';
+        s_remote_origin = origin;
+        s_remote_pending = true;
+        s_remote_seen = true;
+        s_remote_last_seq = seq;
+        s_remote_last_ms = now;
+    }
+    app_crit_exit(c);
+
+    if (busy) {
+        (void)snprintf(text, cap, "console busy, retry");
+        return ACK_ERR_BUSY;
+    }
+    if (!duplicate) {
+        /* Wake-up only. If the queue is full the task is awake anyway and
+         * checks the mailbox after every message. */
+        const uint16_t marker = REMOTE_MARKER;
+        (void)osMessageQueuePut(uartRxQueueHandle, &marker, 0U, 0U);
+    }
+    (void)snprintf(text, cap, "ok");
+    return ACK_OK;
+}
+
+static void run_remote_line(void)
+{
+    char line[CON_LINE_MAX + 1U];
+    cmd_origin_t origin;
+
+    app_crit_t c = app_crit_enter();
+    if (!s_remote_pending) {
+        app_crit_exit(c);
+        return;
+    }
+    memcpy(line, s_remote_line, sizeof(line));
+    origin = s_remote_origin;
+    s_remote_pending = false;
+    app_crit_exit(c);
+
+    exec_line(line, origin);
+}
+
 void StartTask_CommandParser(void *argument)
 {
     (void)argument;
@@ -232,6 +313,10 @@ void StartTask_CommandParser(void *argument)
 
     for (;;) {
         if (osMessageQueueGet(uartRxQueueHandle, &pos, NULL, osWaitForever) != osOK) {
+            continue;
+        }
+        run_remote_line();
+        if (pos == REMOTE_MARKER) {
             continue;
         }
         if (pos == RESTART_MARKER) {

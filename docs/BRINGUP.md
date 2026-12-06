@@ -78,7 +78,11 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
    "Controller: online"; values match the LCD; the log panel shows the boot log.
 4. Set the max speed on the web page → "Max speed set to … (saved in EEPROM)",
    the LCD max-speed value changes. Set it on the LCD → the web page follows.
-5. Browser dev tools → Network: `style.css`/`app.js` are served with
+5. **Web console**: type `status` in the box under the log (or tap the
+   `status` button) → the log shows `web> status` followed by the same lines
+   as on RS232. From here on, every console command in this procedure (`fg`,
+   `status`, `tasks`, …) can be run from the phone instead of RS232.
+6. Browser dev tools → Network: `style.css`/`app.js` are served with
    `Content-Encoding: gzip` and `Cache-Control: … max-age=31536000`.
 
 ## Stage 3 — interface circuits, still no SNR8503M
@@ -118,11 +122,8 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
    fault, try the next phase combination from the manual's table (§6.2, six
    combinations, only one is correct). Power off between attempts.
 3. Direction wrong? Swap with the CW/CCW link (pin 11 open/GND), power off.
-4. **Wheel calibration**: power off the motor supply, `fg`, turn the wheel by
-   hand exactly 10 turns forward, `fg` again: `(difference) / 10` = pole pairs
-   × gear ratio. Set `CFG_MOTOR_POLE_PAIRS` and `CFG_MOTOR_GEAR_RATIO_X100`
-   (e.g. 230 pulses per 10 turns → 23 pole pairs, gear 100). Measure the wheel
-   circumference with a roll-out → `CFG_WHEEL_CIRCUMFERENCE_MM`.
+4. **Wheel calibration** — makes the displayed km/h and rpm correct. See
+   [Wheel calibration in detail](#wheel-calibration-in-detail) below.
 5. **Speed calibration**: max speed 35, VR1 to maximum, read the steady wheel
    speed on the LCD → set `CFG_SPEED_AT_FULL_DUTY_KMH` to that value (no-load
    top speed). Rebuild, flash.
@@ -133,6 +134,113 @@ DB9 (115200 8N1), ST-Link, phone/laptop with Wi-Fi.
 8. Fault tests: unplug the external throttle while selected → THR fault, output
    0. Disconnect the Hall harness → module fault code (expect locked rotor) →
    output 0.
+
+### Wheel calibration in detail
+
+**Why it is needed.** The STM32 cannot see the wheel. All it sees is the
+SNR8503M **FG** pin, which gives one pulse per *electrical* revolution of the
+motor (one pulse each time the rotor passes one pair of magnets). To turn FG
+pulses into km/h, the firmware needs three numbers from `App/config.h`:
+
+```
+pulses per wheel turn = CFG_MOTOR_POLE_PAIRS × CFG_MOTOR_GEAR_RATIO_X100 / 100
+wheel turns per second = FG frequency / pulses per wheel turn
+speed (km/h)           = wheel turns per second × CFG_WHEEL_CIRCUMFERENCE_MM × 0.0036
+motor rpm (shown)      = FG frequency × 60 / CFG_MOTOR_POLE_PAIRS
+```
+
+So you need two measurements: **(A) FG pulses per wheel turn** and
+**(B) the wheel circumference**.
+
+| Motor type | Pole pairs | Gear ratio (`_X100`) | Pulses per wheel turn |
+|---|---|---|---|
+| Direct-drive (gearless) hub, big and heavy, no freewheel | 20–24 (often 23) | 1 → `100` | 20–24 (same as pole pairs) |
+| Geared hub, small and light, freewheels when pushed | 8–10 | ≈ 4.4–5 → `440`–`500` | ≈ 35–50 |
+
+#### A. Count FG pulses per wheel turn
+
+The Hall sensors get their 5 V from the SNR8503M (Hall port pin 16), and the
+module makes FG from them. **The module must therefore stay powered** while you
+count. If it is off, there are no Hall signals and no FG pulses. The motor must
+not be driven during the count:
+
+1. Wheel off the ground, motor and Hall harness connected (as in steps 1–3).
+   SNR8503M powered from the bench supply. Dev board and RS232 terminal on.
+2. VR1 at minimum. Also **short PD2 (P10-2) to GND** (or hold the brake lever)
+   for the whole count. That forces the output to 0 even if VR1 gets bumped.
+   Check that the LCD shows state BRAKE.
+3. Put a reference mark on the wheel: the tyre valve, or a piece of tape on
+   the rim. Line it up with a fixed point on the frame (e.g. the fork leg).
+4. Type `fg`. Write down the number, e.g.
+   `FG rising edges since boot: 1204`.
+5. Turn the wheel **forward**, by hand, slowly and steadily (about one turn
+   per second), **exactly 10 full turns**, and stop with the mark back at the
+   reference point.
+   * Do not rock the wheel back and forth. FG cannot tell direction, so every
+     back-and-forth movement adds extra pulses.
+   * If you lose count, start again from step 4.
+6. Type `fg` again, e.g. `… 1434`.
+7. `pulses per wheel turn = (1434 − 1204) / 10 = 23`.
+8. Repeat steps 4–7 once more. Both results should match within ±1 pulse per
+   10 turns. If they don't, you miscounted or the wheel rocked.
+
+**If the counter does not move at all** while you turn the wheel, check the FG
+wiring (PINOUT §4.2). If the wiring is fine, this module probably only outputs
+FG while it is driving the motor. Use the driven method below instead.
+
+**Driven method (fallback).** Remove the brake short. Select throttle source
+POT with max speed 10 km/h, and turn VR1 up a little until the wheel turns at
+a slow, steady speed (about 1 turn per second). Type `fg`, count exactly 20
+wheel turns using the mark, then type `fg` again. Divide the difference by 20.
+Set VR1 back to minimum.
+
+#### Splitting the result into pole pairs and gear ratio
+
+The km/h value only depends on the **product** pole pairs × gear ratio. How you
+split it only changes the "motor rpm" figure.
+
+* **Direct-drive hub:** gear ratio = 1. Set `CFG_MOTOR_GEAR_RATIO_X100 100`,
+  `CFG_MOTOR_POLE_PAIRS` = pulses per turn (e.g. 23).
+* **Geared hub:** take the pole pairs from the motor's datasheet (number of
+  magnets / 2; often 8 or 10). Then
+  `CFG_MOTOR_GEAR_RATIO_X100 = pulses per turn × 100 / pole pairs`.
+  Example: 44 pulses per turn, 10 pole pairs → `440`. If you don't know the
+  pole pairs, use `POLE_PAIRS` = pulses per turn and `GEAR_RATIO_X100 100`.
+  The speed is still correct, but the rpm figure shows wheel rpm, not rotor
+  rpm.
+
+#### B. Measure the wheel circumference (roll-out)
+
+1. Pump the tyre to its normal riding pressure.
+2. Put the bike on the floor with the valve at the bottom, touching the floor.
+   Mark the floor at that point (tape or chalk).
+3. Sit on the bike (your weight compresses the tyre, as it does when riding).
+   Get a helper to push you, or walk it slowly in a straight line, until the
+   valve is at the bottom again after **3 full turns**. Mark the floor again.
+4. Measure the distance between the two marks in **mm** and divide by 3.
+   Example: 4770 mm / 3 = **1590 mm**.
+
+Rough check values (actual tyres differ, so measure): 20″ × 2.125 ≈ 1590 mm,
+24″ × 1.95 ≈ 1890 mm, 26″ × 2.0 ≈ 2070 mm, 27.5″ × 2.1 ≈ 2150 mm,
+700 × 35C ≈ 2170 mm, 29″ × 2.1 ≈ 2290 mm.
+
+#### C. Enter the values and check them
+
+1. Edit `App/config.h`:
+   ```c
+   #define CFG_MOTOR_POLE_PAIRS            23U
+   #define CFG_MOTOR_GEAR_RATIO_X100       100U
+   #define CFG_WHEEL_CIRCUMFERENCE_MM      1590U
+   ```
+   Remove the `TODO(verify)` comments once measured. Rebuild and flash.
+2. Check: spin the wheel slowly with the throttle, then count wheel turns
+   for 30 s with a stopwatch. Expected speed =
+   `turns / 30 × circumference_mm × 0.0036` km/h. Example: 30 turns in 30 s
+   with 1590 mm → 5.7 km/h. The LCD (or `status`) should show the same value
+   within about 3 %.
+
+Then continue with step 5 (speed calibration). Step 5 uses the speed reading,
+so it is only meaningful after this calibration.
 
 ## Stage 6 — battery, then supervised riding
 

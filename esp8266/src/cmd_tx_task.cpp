@@ -11,7 +11,7 @@
 
 void CmdTxTask::send(const char *name, const char *arg)
 {
-    char frame[96];
+    char frame[128];
     const size_t n = link::buildCmd(frame, sizeof(frame), curSeq_, name, arg);
     if (n > 0) {
         Serial.write(reinterpret_cast<const uint8_t *>(frame), n);

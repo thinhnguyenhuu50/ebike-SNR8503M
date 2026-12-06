@@ -58,4 +58,9 @@ ack_code_t proto_exec_cmd(const proto_frame_t *f, cmd_origin_t origin, char *tex
 void proto_on_ping(cmd_origin_t origin, uint32_t clients);
 void proto_on_info_request(cmd_origin_t origin);
 
+/** Console line received in a "CON" command (implemented by the console;
+ *  the weak default answers "console not available"). */
+ack_code_t proto_on_console(cmd_origin_t origin, uint32_t seq, const char *line,
+                            char *text, size_t cap);
+
 #endif /* PROTOCOL_H */

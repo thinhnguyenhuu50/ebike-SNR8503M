@@ -147,6 +147,7 @@ $CMD,<SEQ>,<NAME>[,<ARG>]*CRC
 | `THR` | 0…1000 ‰ | remote throttle value. **Only if `CFG_ALLOW_REMOTE_THROTTLE` = 1** and source = 2; must be repeated at least every 500 ms (dead-man), otherwise the output drops to 0 and `FLT_REMOTE_LINK` is raised | `0 thr=250`, `4 remote throttle disabled` |
 | `PING` | number of Wi-Fi clients (optional) | keep-alive (ESP sends it every 1 s); clients count shown on the LCD | `0 pong` |
 | `INFO` | — | request an immediate `$INF` | `0 fw=1.0.0` |
+| `CON` | console line (1…60 printable ASCII characters, no `,` `*` `$`) | runs the line in the STM32 console exactly like typed on RS232 (`status`, `fg`, `max 20`, …); the output is sent as normal `$LOG` lines, preceded by an echo `web> <line>`. A retry with the same `SEQ` within 2 s is not executed twice. Only if `CFG_ALLOW_WEB_CONSOLE` = 1 | `0 ok`, `5 console busy, retry`, `4 web console disabled` |
 
 Exchange examples:
 
@@ -162,6 +163,9 @@ STM32→ $ACK,906,20,4,remote throttle disabled*6B98
 ESP  → $CMD,21,PING,2*79C7
 STM32→ $ACK,907,21,0,pong*E834
 ESP  → $CMD,22,INFO*20D3
+ESP  → $CMD,23,CON,status*68E7
+STM32→ $ACK,908,23,0,ok*57EA
+STM32→ $LOG,909,48213,I,CON,web> status*A073   (then the status lines)
 ```
 
 Command rules:
@@ -169,8 +173,10 @@ Command rules:
 * The ESP has at most **one command outstanding**; it waits 300 ms for the ACK
   with the same `CMD-SEQ`, resends the same frame (same SEQ) up to 3 times, then
   reports "no answer". Commands are idempotent, so a duplicate is harmless.
-* The web UI only sends `MAXSPD` (and `PING`). `SRC` is available from the RS232
-  console; `THR` is for bench automation only and disabled by default.
+* The web UI sends `MAXSPD`, `PING` and `CON` (the console box under the log).
+  Through `CON` the web page can do everything the RS232 console can (e.g.
+  `src pot|ext`, `reboot`), with the same rules. `THR` is for bench automation
+  only and disabled by default; it is not reachable through `CON` either.
 * On the RS232 port, ACK results are printed as `$LOG …,CON,ACK seq=… code=…`.
 
 ## 5. Fault bits (`flt`) and module fault codes (`mfc`)

@@ -25,7 +25,7 @@
 
 // ----------------------------- queues -------------------------------------
 RingQueue<LineMsg, 3>    telQueue;
-RingQueue<LineMsg, 4>    logQueue;
+RingQueue<LineMsg, 8>    logQueue;   // absorbs console output bursts
 RingQueue<AckMsg, 4>     ackQueue;
 RingQueue<CmdRequest, 4> cmdQueue;
 RingQueue<CmdResult, 4>  resultQueue;

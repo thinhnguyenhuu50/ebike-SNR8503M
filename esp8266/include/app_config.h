@@ -47,5 +47,11 @@
 #define LOG_HISTORY_LINES  24             // lines kept for /api/log
 #define LOG_JSON_MAX       176            // bytes per JSON log line
 
+// Web console: command lines typed on the web page are sent to the STM32
+// console ($CMD CON,<line>); the output appears in the web log. The STM32
+// must also allow it (CFG_ALLOW_WEB_CONSOLE in App/config.h).
+#define WEB_CONSOLE_ENABLE 1
+#define CONSOLE_LINE_MAX   60             // characters per command line
+
 // Optional debug output on UART1 TX (GPIO2, not routed to a header).
 #define DEBUG_SERIAL1      0

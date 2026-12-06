@@ -5,7 +5,8 @@
  *
  *   UartRxTask ──telQueue──► TelemetryCache ──(snapshot)──► WebTask ─SSE "tel"
  *        │──────logQueue──► LogStream ──sseLogQueue──────► WebTask ─SSE "log"
- *        └──────ackQueue──► CmdTxTask ◄──cmdQueue── WebTask (POST /api/maxspeed)
+ *        └──────ackQueue──► CmdTxTask ◄──cmdQueue── WebTask (POST /api/maxspeed,
+ *                               │                            POST /api/console)
  *                               └──resultQueue──► WebTask ─SSE "cmd"
  */
 #pragma once
@@ -34,8 +35,8 @@ struct AckMsg {
 /** Command requested by a web client. */
 struct CmdRequest {
     uint32_t id;        // request id returned to the browser
-    char     name[8];   // "MAXSPD"
-    char     arg[12];   // decimal argument
+    char     name[8];   // "MAXSPD", "CON"
+    char     arg[CONSOLE_LINE_MAX + 4];  // decimal argument or console line
 };
 
 /** Outcome of a command (for the browser). */
@@ -52,7 +53,7 @@ struct LogJson {
 };
 
 extern RingQueue<LineMsg, 3>    telQueue;
-extern RingQueue<LineMsg, 4>    logQueue;
+extern RingQueue<LineMsg, 8>    logQueue;
 extern RingQueue<AckMsg, 4>     ackQueue;
 extern RingQueue<CmdRequest, 4> cmdQueue;
 extern RingQueue<CmdResult, 4>  resultQueue;

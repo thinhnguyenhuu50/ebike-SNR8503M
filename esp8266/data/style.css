@@ -97,4 +97,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .log .D { color: var(--muted); }
 main > .card:last-child { grid-column: 1 / -1; }
 
+.con { display: flex; gap: 8px; margin-top: 10px; }
+.con input {
+  flex: 1; min-width: 0; font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+}
+.con input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.con button.primary { width: auto; padding: 10px 18px; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.quick button { padding: 6px 12px; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
 footer { color: var(--muted); font-size: 12px; text-align: center; padding: 6px 16px 18px; }

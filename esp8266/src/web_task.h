@@ -8,6 +8,8 @@
  *   GET  /api/state        telemetry + info + ESP status (JSON, no-store)
  *   GET  /api/log          last LOG_HISTORY_LINES log lines (JSON array)
  *   POST /api/maxspeed     form field kmh=<int>  -> 202 {"id":n}
+ *   POST /api/console      form field line=<text> -> 202 {"id":n}; the output
+ *                          arrives as "log" events, the result as "cmd"
  *   GET  /events           Server-Sent Events: "tel", "log", "cmd"
  */
 #pragma once

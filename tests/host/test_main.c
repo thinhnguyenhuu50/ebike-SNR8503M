@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "main.h"
+#include "config.h"
 #include "crc16.h"
 #include "protocol.h"
 #include "motor_sense.h"
@@ -73,6 +74,12 @@ int main(void) {
     CHECK(proto_parse(cmd, &f)); CHECK(proto_exec_cmd(&f, ORIGIN_ESP, text, sizeof text) == ACK_ERR_DENIED);
     snprintf(cmd, sizeof cmd, "$CMD,10,FOO"); c = crc16_ccitt(cmd + 1, strlen(cmd) - 1); snprintf(cmd + strlen(cmd), 16, "*%04X", c);
     CHECK(proto_parse(cmd, &f)); CHECK(proto_exec_cmd(&f, ORIGIN_ESP, text, sizeof text) == ACK_ERR_UNKNOWN);
+    /* CON: console line; without console.c linked the weak hook denies it */
+    snprintf(cmd, sizeof cmd, "$CMD,11,CON,status"); c = crc16_ccitt(cmd + 1, strlen(cmd) - 1); snprintf(cmd + strlen(cmd), 16, "*%04X", c);
+    CHECK(proto_parse(cmd, &f)); CHECK(f.argc == 2 && strcmp(f.argv[1], "status") == 0);
+    CHECK(proto_exec_cmd(&f, ORIGIN_ESP, text, sizeof text) == ACK_ERR_DENIED);
+    snprintf(cmd, sizeof cmd, "$CMD,12,CON"); c = crc16_ccitt(cmd + 1, strlen(cmd) - 1); snprintf(cmd + strlen(cmd), 16, "*%04X", c);
+    CHECK(proto_parse(cmd, &f)); CHECK(proto_exec_cmd(&f, ORIGIN_ESP, text, sizeof text) == (CFG_ALLOW_WEB_CONSOLE ? ACK_ERR_FORMAT : ACK_ERR_DENIED));
     /* corrupted frames */
     strcpy(cmd, "$CMD,5,MAXSPD,25*0000"); CHECK(!proto_parse(cmd, &f));
     strcpy(cmd, "$CMD,5,MAXSPD,25"); CHECK(!proto_parse(cmd, &f));

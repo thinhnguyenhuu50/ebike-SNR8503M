@@ -7,7 +7,7 @@
 <title>E-bike Controller</title>
 <link rel="icon" href="data:,">
 <!-- Bump ?v= whenever style.css / app.js change: they are cached for a year. -->
-<link rel="stylesheet" href="style.css?v=1.0.0">
+<link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 <body>
 <header class="top">
@@ -56,7 +56,7 @@
 
   <section class="card">
     <div class="loghead">
-      <h2>Controller log <small>(RS232 stream)</small></h2>
+      <h2>Controller log <small>(same as RS232)</small></h2>
       <div class="logctl">
         <label><input type="checkbox" id="autoscroll" checked> follow</label>
         <button id="pause" type="button">Pause</button>
@@ -64,10 +64,24 @@
       </div>
     </div>
     <div id="log" class="log" role="log"></div>
+    <form id="con" class="con" autocomplete="off">
+      <input id="con-in" type="text" maxlength="60" placeholder="Command, e.g. status, fg, help"
+             autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"
+             aria-label="Console command">
+      <button id="con-send" type="submit" class="primary">Send</button>
+    </form>
+    <div class="quick" aria-label="Quick commands">
+      <button type="button" data-cmd="status">status</button>
+      <button type="button" data-cmd="fg">fg</button>
+      <button type="button" data-cmd="tasks">tasks</button>
+      <button type="button" data-cmd="crash">crash</button>
+      <button type="button" data-cmd="help">help</button>
+    </div>
+    <div id="con-msg" class="msg" role="status"></div>
   </section>
 </main>
 
 <footer id="foot">--</footer>
-<script src="app.js?v=1.0.0"></script>
+<script src="app.js?v=1.1.0"></script>
 </body>
 </html>

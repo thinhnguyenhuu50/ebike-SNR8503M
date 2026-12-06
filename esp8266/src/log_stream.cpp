@@ -26,7 +26,7 @@ void LogStream::run(uint32_t nowMs)
     LineMsg m;
     char json[LOG_JSON_MAX];
     // Limit the work per pass; the queue absorbs bursts.
-    for (int i = 0; i < 4 && logQueue.pop(m); i++) {
+    for (int i = 0; i < 8 && logQueue.pop(m); i++) {
         if (link::logToJson(m.fields, json, sizeof(json))) {
             add(json);
         }

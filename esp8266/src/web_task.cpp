@@ -148,6 +148,45 @@ void WebTask::begin()
         sendJson(r, 202, msg);
     });
 
+    s_server.on("/api/console", HTTP_POST, [](AsyncWebServerRequest *r) {
+#if WEB_CONSOLE_ENABLE
+        if (!r->hasParam("line", true)) {
+            sendJson(r, 400, "{\"error\":\"missing line\"}");
+            return;
+        }
+        String line = r->getParam("line", true)->value();
+        line.trim();
+        if (line.length() == 0 || line.length() > CONSOLE_LINE_MAX) {
+            char msg[64];
+            snprintf(msg, sizeof(msg), "{\"error\":\"line must be 1..%d characters\"}",
+                     CONSOLE_LINE_MAX);
+            sendJson(r, 400, msg);
+            return;
+        }
+        // Printable ASCII only; ',', '*' and '$' would break the frame format.
+        for (size_t i = 0; i < line.length(); i++) {
+            const char ch = line[i];
+            if (ch < 0x20 || ch > 0x7E || ch == ',' || ch == '*' || ch == '$') {
+                sendJson(r, 400, "{\"error\":\"invalid character (no , * $)\"}");
+                return;
+            }
+        }
+        CmdRequest c = {};
+        c.id = s_nextCmdId++;
+        strncpy(c.name, "CON", sizeof(c.name) - 1);
+        strncpy(c.arg, line.c_str(), sizeof(c.arg) - 1);
+        if (!cmdQueue.push(c)) {
+            sendJson(r, 503, "{\"error\":\"busy, retry\"}");
+            return;
+        }
+        char msg[32];
+        snprintf(msg, sizeof(msg), "{\"id\":%lu}", static_cast<unsigned long>(c.id));
+        sendJson(r, 202, msg);
+#else
+        sendJson(r, 403, "{\"error\":\"web console disabled\"}");
+#endif
+    });
+
     s_events.onConnect([](AsyncEventSourceClient *client) {
         // Initial snapshot so the page is populated immediately.
         if (s_self->stateJson(s_stateBuf, sizeof(s_stateBuf), millis()) > 0) {

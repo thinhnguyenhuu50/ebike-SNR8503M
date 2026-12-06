@@ -47,7 +47,7 @@ Hardware drivers stay in `Drivers/` (LCD, Touch, EEPROM). The former
 | Control | High | 10 ms | 2 kB static | the throttle loop (below) |
 | EspLink | AboveNormal | ≤10 ms / event | 2 kB static | USART2 RX parse, TX telemetry 10 Hz, logs, ACKs |
 | GUI_Task (CubeMX) | Normal | ≤10 ms | 8 kB static | LVGL, refresh 100 ms |
-| CommandParser (CubeMX) | Normal | event | 2 kB | RS232 console |
+| CommandParser (CubeMX) | Normal | event | 2 kB | RS232 + web console |
 | ledBlinkingTask (CubeMX) | Normal | 1 s / 250 ms | 512 B | 4 Hz blink on brake/fault |
 | LogTx | BelowNormal | event / 100 ms | 1.5 kB static | log ring + 1 Hz telemetry → RS232 |
 | Service | Low | 100 ms | 1.5 kB static | deferred EEPROM writes |
@@ -141,7 +141,13 @@ press Enter; answers come back as `$LOG,…,CON,…` lines):
 | `tasks` | heap + per-task stack high-water marks |
 | `crash` | previous crash record / reset cause |
 | `reboot` | software reset (refused while the motor is driven) |
-| `$CMD,…*CRC` | any protocol command |
+| `$CMD,…*CRC` | any protocol command (RS232 only) |
+
+The same commands can be typed in the console box under the log on the web
+page (`$CMD CON,<line>`, docs/PROTOCOL.md §4). The ESP link task only hands
+the line over; it runs in the `CommandParser` task like an RS232 line, and the
+output appears in the web log (and on RS232) after an echo `web> <line>`.
+Disable with `CFG_ALLOW_WEB_CONSOLE 0`.
 
 ## 7. Persistence
 

@@ -54,6 +54,10 @@ int main() {
     CHECK(proto_exec_cmd(&pf, ORIGIN_ESP, out, sizeof out) == ACK_OK);
     n = link::buildCmd(buf, sizeof buf, 6, "PING", "2"); strip(buf);
     CHECK(proto_parse(buf, &pf) && proto_exec_cmd(&pf, ORIGIN_ESP, out, sizeof out) == ACK_OK);
+    // Web console line (spaces kept, one argument)
+    n = link::buildCmd(buf, sizeof buf, 7, "CON", "max 20"); printf("CMD: %s", buf); strip(buf);
+    CHECK(n > 0 && proto_parse(buf, &pf) && pf.argc == 2 && strcmp(pf.argv[0], "CON") == 0 &&
+          strcmp(pf.argv[1], "max 20") == 0);
     // ESP rejects garbage / wrong CRC
     char bad[] = "$TEL,1,up=1*0000"; CHECK(!link::parseFrame(bad, f));
     char junk[] = "\x80\x13garbage"; CHECK(!link::parseFrame(junk, f));

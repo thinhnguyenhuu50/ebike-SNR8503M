@@ -217,6 +217,16 @@ __attribute__((weak)) void proto_on_info_request(cmd_origin_t origin)
     (void)origin;
 }
 
+__attribute__((weak)) ack_code_t proto_on_console(cmd_origin_t origin, uint32_t seq,
+                                                  const char *line, char *text, size_t cap)
+{
+    (void)origin;
+    (void)seq;
+    (void)line;
+    (void)snprintf(text, cap, "console not available");
+    return ACK_ERR_DENIED;
+}
+
 ack_code_t proto_exec_cmd(const proto_frame_t *f, cmd_origin_t origin, char *text, size_t cap)
 {
     long v = 0;
@@ -279,6 +289,19 @@ ack_code_t proto_exec_cmd(const proto_frame_t *f, cmd_origin_t origin, char *tex
         proto_on_info_request(origin);
         (void)snprintf(text, cap, "fw=%s", CFG_FW_VERSION);
         return ACK_OK;
+    }
+
+    if (strcmp(name, "CON") == 0) {
+#if CFG_ALLOW_WEB_CONSOLE
+        if (f->argc != 2U || f->argv[1][0] == '\0') {
+            (void)snprintf(text, cap, "usage CON <console line>");
+            return ACK_ERR_FORMAT;
+        }
+        return proto_on_console(origin, f->seq, f->argv[1], text, cap);
+#else
+        (void)snprintf(text, cap, "web console disabled");
+        return ACK_ERR_DENIED;
+#endif
     }
 
     (void)snprintf(text, cap, "unknown command");

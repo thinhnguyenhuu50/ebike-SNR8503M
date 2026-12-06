@@ -201,6 +201,10 @@
  * 0 disables. Has no effect while the ESP is powered from its USB port.     */
 #define CFG_ESP_POWERCYCLE_AFTER_MS     60000U
 #define CFG_ESP_POWER_OFF_MS            500U
+/* 1: accept console command lines from the web page ($CMD CON,<line>), so
+ * help/status/fg/tasks/... can be used from a phone instead of RS232. The
+ * same rules apply as on RS232 (e.g. "reboot" is refused while driving).    */
+#define CFG_ALLOW_WEB_CONSOLE           1
 
 /* ========================================================================== */
 /* Watchdog / supervisor                                                      */

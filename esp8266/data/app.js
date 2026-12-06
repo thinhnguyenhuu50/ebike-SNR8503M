@@ -1,6 +1,7 @@
-// E-bike controller web UI: live telemetry + max speed setting + log stream.
-// Data source: Server-Sent Events on /events ("state", "tel", "esp", "log",
-// "cmd"); REST fallback /api/state + /api/log; command POST /api/maxspeed.
+// E-bike controller web UI: live telemetry + max speed setting + log stream
+// + console. Data source: Server-Sent Events on /events ("state", "tel",
+// "esp", "log", "cmd"); REST fallback /api/state + /api/log; commands
+// POST /api/maxspeed and POST /api/console (output arrives as "log" events).
 "use strict";
 
 const STATES = ["INIT", "ARMING", "READY", "DRIVE", "BRAKE", "FAULT"];
@@ -17,6 +18,7 @@ const MODULE_FAULTS = {
   9: "battery low temperature", 10: "overcurrent", 11: "phase failure", 12: "MOS self-test failure",
 };
 const MAX_LOG_LINES = 400;
+const CON_HISTORY_MAX = 20;
 
 const $ = (id) => document.getElementById(id);
 const model = { tel: {}, info: {}, esp: {} };
@@ -25,6 +27,9 @@ let pendingCmd = null;   // { id, kmh, timer }
 let logPaused = false;
 let logBacklog = [];
 let lastEvent = 0;
+const conPending = new Map();   // request id -> { line, timer }
+const conHistory = [];          // newest last
+let conHistPos = 0;
 
 // ---------------------------------------------------------------- helpers --
 function setText(id, text, cls) {
@@ -185,6 +190,49 @@ function finishCmd(ok, text) {
   showSetValue(pendingKmh !== null ? pendingKmh : (model.tel.maxs ?? kmh));
 }
 
+// ------------------------------------------------------------- console ---
+function setConMsg(text, cls) { setText("con-msg", text, "msg " + (cls || "")); }
+
+async function sendConsole(line) {
+  line = line.trim();
+  if (!line) return;
+  if (/[,*$]/.test(line) || !/^[\x20-\x7e]+$/.test(line)) {
+    setConMsg("Not sent: use plain ASCII without , * $", "err");
+    return;
+  }
+  if (conHistory[conHistory.length - 1] !== line) {
+    conHistory.push(line);
+    if (conHistory.length > CON_HISTORY_MAX) conHistory.shift();
+  }
+  conHistPos = conHistory.length;
+  // Show the output: resume a paused log and follow it.
+  if (logPaused) $("pause").click();
+  $("autoscroll").checked = true;
+  setConMsg("Sending '" + line + "'…", "");
+  try {
+    const r = await fetch("/api/console", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ line }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status !== 202) throw new Error(j.error || "HTTP " + r.status);
+    const timer = setTimeout(() => finishConsole(j.id, false, "no confirmation"), 4000);
+    conPending.set(j.id, { line, timer });
+  } catch (err) {
+    setConMsg("Failed: " + err.message, "err");
+  }
+}
+function finishConsole(id, ok, text) {
+  const p = conPending.get(id);
+  if (!p) return false;
+  clearTimeout(p.timer);
+  conPending.delete(id);
+  if (ok) setConMsg("'" + p.line + "' sent - output in the log above", "ok");
+  else setConMsg("'" + p.line + "' failed: " + text, "err");
+  return true;
+}
+
 // ---------------------------------------------------------------- events ---
 function handleState(s) {
   if (s.tel) model.tel = s.tel;
@@ -207,6 +255,7 @@ function connect() {
   es.addEventListener("cmd", (ev) => {
     live();
     const c = JSON.parse(ev.data);
+    if (finishConsole(c.id, c.ok, c.text || "code " + c.code)) return;
     if (pendingCmd && c.id === pendingCmd.id) finishCmd(c.ok, c.text || "code " + c.code);
   });
   // Watchdog: refresh via REST if the stream went silent.
@@ -239,6 +288,20 @@ $("pause").addEventListener("click", () => {
   if (!logPaused && logBacklog.length) { appendLog(logBacklog); logBacklog = []; }
 });
 $("clear").addEventListener("click", () => { $("log").textContent = ""; logBacklog = []; });
+$("con").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("con-in").value;
+  $("con-in").value = "";
+  sendConsole(v);
+});
+$("con-in").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  conHistPos = Math.max(0, Math.min(conHistory.length, conHistPos + (e.key === "ArrowUp" ? -1 : 1)));
+  $("con-in").value = conHistory[conHistPos] || "";
+});
+document.querySelectorAll(".quick button").forEach((b) =>
+  b.addEventListener("click", () => sendConsole(b.dataset.cmd)));
 
 refreshState();
 loadLogHistory();

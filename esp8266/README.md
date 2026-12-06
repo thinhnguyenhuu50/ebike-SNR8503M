@@ -81,14 +81,20 @@ year otherwise); `index.html` itself is always revalidated.
 | `GET /api/state` | `{"tel":{…TEL fields…},"info":{…INF fields…},"esp":{"up","clients","heap","link","age","rx","crc","tx","to","smin","smax"}}` |
 | `GET /api/log` | `[{"t":ms,"l":"I","g":"CTRL","m":"…"}, …]` (oldest first) |
 | `POST /api/maxspeed` (form `kmh=25`) | `202 {"id":n}`; result arrives as SSE `cmd` `{"id":n,"ok":true,"code":0,"text":"maxs=25"}`; `400` out of range, `503` queue full |
+| `POST /api/console` (form `line=status`) | `202 {"id":n}`; the command output arrives as SSE `log` lines (`web> status` first), the result as SSE `cmd` (`"text":"ok"`); `400` empty/too long/invalid character (`,` `*` `$`), `403` disabled (`WEB_CONSOLE_ENABLE 0`), `503` queue full |
 | `GET /events` (SSE) | events `state` (on connect), `tel`, `esp`, `log`, `cmd` |
 
-The web UI deliberately exposes **only the max-speed setting** as a control.
-The protocol's `SRC` and `THR` commands are not reachable from the browser;
-remote throttle is additionally disabled in the STM32 firmware by default.
+The web UI exposes the max-speed setting and a **console box** under the log
+(with quick buttons `status`, `fg`, `tasks`, `crash`, `help`; ↑/↓ recall
+previous lines). The console accepts the same commands as the RS232 port, so
+it can also switch the throttle source (`src pot|ext`, still release-to-arm)
+or `reboot` the STM32 (refused while the motor is driven). The `THR` remote
+throttle command is not reachable from the browser and is disabled in the
+STM32 firmware by default. To remove the console, set `WEB_CONSOLE_ENABLE 0`
+here and/or `CFG_ALLOW_WEB_CONSOLE 0` in `App/config.h`.
 
 ## Resource use
 
-`pio run` reports ~42 KB static RAM (51 %) and ~340 KB flash. The remaining
+`pio run` reports ~44 KB static RAM (53 %) and ~340 KB flash. The remaining
 heap (~35 KB at runtime) serves up to `AP_MAX_CLIENTS` = 4 stations; SSE
 pushes are skipped while a client's queue is backed up.
