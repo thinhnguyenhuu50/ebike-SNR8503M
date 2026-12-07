@@ -1,6 +1,6 @@
 # BÁO CÁO ĐỒ ÁN TỐT NGHIỆP
 
-## KHẢO SÁT NGUYÊN LÝ BỘ ĐIỀU KHIỂN XE ĐẠP ĐIỆN DÙNG ĐỘNG CƠ BLDC: XÂY DỰNG NGUYÊN MẪU VỚI MODULE SNR8503M VÀ TESTBOARD NỬA CẦU MOSFET TỰ THIẾT KẾ
+## KHẢO SÁT NGUYÊN LÝ BỘ ĐIỀU KHIỂN XE ĐẠP ĐIỆN DÙNG ĐỘNG CƠ BLDC CÓ CẢM BIẾN HALL: XÂY DỰNG NGUYÊN MẪU VỚI MODULE SNR8503M VÀ TESTBOARD NỬA CẦU MOSFET TỰ THIẾT KẾ
 
 [TODO: thay bằng tên đề tài chính thức theo quyết định giao đề tài]
 
@@ -16,12 +16,12 @@
 
 ### Tóm tắt
 
-Đồ án xây dựng một **nguyên mẫu (prototype)** nhằm khảo sát nguyên lý hoạt động của bộ điều khiển xe đạp điện (e-bike controller) dùng động cơ một chiều không chổi than (BLDC) gắn trong moay-ơ bánh xe. Nguyên mẫu **chưa phải là một bộ điều khiển hoàn chỉnh**: chưa được đóng hộp, chưa được thử trên đường, chưa có đo dòng và đo điện áp pin trong phiên bản hiện tại, và mọi thử nghiệm đều được thực hiện khi bánh xe được nâng khỏi mặt đất.
+Đồ án xây dựng một **nguyên mẫu (prototype)** nhằm khảo sát nguyên lý hoạt động của bộ điều khiển xe đạp điện (e-bike controller) dùng động cơ một chiều không chổi than (BLDC) **có cảm biến Hall**, gắn trong moay-ơ bánh xe. Ba cảm biến Hall của động cơ cho biết vị trí rotor, và các pha được chuyển mạch theo phương pháp sáu bước dựa trên mã Hall. Nguyên mẫu **chưa phải là một bộ điều khiển hoàn chỉnh**: chưa được đóng hộp, chưa được thử trên đường, chưa có đo dòng và đo điện áp pin trong phiên bản hiện tại, và mọi thử nghiệm đều được thực hiện khi bánh xe được nâng khỏi mặt đất.
 
 Việc khảo sát được tổ chức theo hai hệ thống, đi từ đơn giản đến phức tạp:
 
 * **Hệ thống A** dùng module điều khiển động cơ thương mại SNR8503M (6–80 V, 20 A, có cảm biến Hall). Board phát triển STM32F407ZGT6 chạy firmware của đồ án (FreeRTOS, LVGL) đóng vai trò "lớp điều khiển": đọc tay ga, xử lý an toàn (phanh, kích hoạt đầu ra, giám sát lỗi), giới hạn tốc độ theo bảng hiệu chuẩn, hiển thị trên LCD và giao tiếp Wi-Fi qua ESP8266. Lệnh tốc độ được gửi tới module dưới dạng PWM qua một testboard nhỏ cắm vào header P11. Hệ thống A đã hoạt động: bánh xe quay theo tay ga và tốc độ được giới hạn theo giá trị đặt.
-* **Hệ thống B** là testboard lớn tự thiết kế gồm vi điều khiển STM32F103C8T6, ba driver nửa cầu IR2104 và sáu MOSFET IRFB4115, nhằm tự thực hiện việc chuyển mạch các pha. Testboard đã được hàn hoàn chỉnh nhưng khi cấp điện **bánh xe chưa quay**; hệ thống này đang trong quá trình phát triển và gỡ lỗi.
+* **Hệ thống B** là testboard lớn tự thiết kế gồm vi điều khiển STM32F103C8T6, ba driver nửa cầu IR2104 và sáu MOSFET IRFB4115, nhằm để vi điều khiển tự đọc cảm biến Hall và tự chuyển mạch các pha. Testboard đã được hàn hoàn chỉnh nhưng khi cấp điện **bánh xe chưa quay**; hệ thống này đang trong quá trình phát triển và gỡ lỗi.
 
 Báo cáo trình bày cơ sở lý thuyết, phân tích và thiết kế, quá trình hiện thực của cả hai hệ thống, và chỉ trình bày kết quả kiểm thử của Hệ thống A.
 
@@ -69,11 +69,11 @@ Báo cáo trình bày cơ sở lý thuyết, phân tích và thiết kế, quá 
 
 Chương này trình bày các kiến thức nền tảng được sử dụng trong đồ án: động cơ BLDC và các phương pháp chuyển mạch (có và không có cảm biến Hall), nguyên lý PWM, MOSFET và mạch driver nửa cầu, tín hiệu FG và tín hiệu tay ga, vi điều khiển STM32F407 và module SNR8503M.
 
-## 1.1. Động cơ BLDC và phương pháp điều khiển không cảm biến Hall
+## 1.1. Động cơ BLDC có cảm biến Hall và phương pháp điều khiển sáu bước
 
 ### 1.1.1. Cấu tạo và nguyên lý hoạt động
 
-Động cơ BLDC gồm stator mang dây quấn ba pha (thường đấu sao) và rotor mang nam châm vĩnh cửu. Khác với động cơ một chiều có chổi than, việc đảo chiều dòng điện trong các cuộn dây (chuyển mạch – commutation) được thực hiện bằng **mạch điện tử** dựa trên vị trí rotor [9][10]. Trên xe đạp điện, động cơ thường là loại **động cơ moay-ơ (hub motor)** rotor ngoài, gắn trực tiếp vào bánh xe, có nhiều cặp cực; động cơ dùng trong đồ án có $p = 26$ cặp cực (xác định bằng cách đếm xung FG khi quay bánh xe bằng tay, xem mục 3.2.5).
+Động cơ BLDC gồm stator mang dây quấn ba pha (thường đấu sao) và rotor mang nam châm vĩnh cửu. Khác với động cơ một chiều có chổi than, việc đảo chiều dòng điện trong các cuộn dây (chuyển mạch – commutation) được thực hiện bằng **mạch điện tử** dựa trên vị trí rotor [8][9]. Trên xe đạp điện, động cơ thường là loại **động cơ moay-ơ (hub motor)** rotor ngoài, gắn trực tiếp vào bánh xe, có nhiều cặp cực; động cơ dùng trong đồ án có $p = 26$ cặp cực (xác định bằng cách đếm xung FG khi quay bánh xe bằng tay, xem mục 3.2.5).
 
 Quan hệ giữa góc điện $\theta_e$ và góc cơ $\theta_m$, giữa tần số điện $f_e$ và tốc độ quay $n$ (vòng/phút):
 
@@ -85,7 +85,7 @@ Như vậy với $p = 26$, mỗi vòng quay của bánh xe tương ứng 26 chu 
 
 ### 1.1.2. Mô hình toán và sức phản điện động
 
-Với giả thiết ba pha đối xứng, điện áp mỗi pha (ví dụ pha $a$) đo so với điểm trung tính $n$ [10]:
+Với giả thiết ba pha đối xứng, điện áp mỗi pha (ví dụ pha $a$) đo so với điểm trung tính $n$ [9]:
 
 $$
 v_{an} = R\, i_a + L \frac{d i_a}{dt} + e_a
@@ -111,9 +111,36 @@ $$
 
 Biểu thức trên cho thấy hai điều quan trọng đối với đồ án: (1) khi tải nhỏ (bánh xe quay tự do), tốc độ gần như **tỉ lệ bậc nhất với hệ số chu kỳ** $D$ và điện áp nguồn $V_{DC}$; (2) cần một dòng tối thiểu để thắng ma sát và mômen răng (cogging), nên đường đặc tính tốc độ – hệ số chu kỳ thường có một **đoạn chết** ở vùng $D$ nhỏ. Hai nhận xét này giải thích dạng của bảng hiệu chuẩn tốc độ đo được ở mục 4.3.
 
-### 1.1.3. Điều khiển sáu bước dùng cảm biến Hall
+### 1.1.3. Cảm biến Hall
 
-Ba cảm biến Hall đặt lệch nhau 120° điện cho ra mã 3 bit $H_A H_B H_C$; mỗi chu kỳ điện có **sáu mã hợp lệ** (mã 000 và 111 là lỗi), mỗi mã ứng với một khoảng 60° điện, và mỗi khoảng chọn một cặp pha dẫn. Bảng 1.1 là một ví dụ về bảng chuyển mạch; bảng thực tế phụ thuộc vào vị trí lắp cảm biến và chiều quay của từng động cơ.
+Cảm biến Hall hoạt động dựa trên hiệu ứng Hall: khi một tấm bán dẫn có dòng điện $I$ chạy qua được đặt trong từ trường có mật độ từ thông $B$ vuông góc với tấm, giữa hai cạnh bên của tấm xuất hiện điện áp Hall [8]:
+
+$$
+V_H = \frac{I\,B}{n\,q\,t}
+$$
+
+trong đó $n$ là mật độ hạt tải, $q$ là điện tích hạt tải và $t$ là bề dày tấm. Điện áp này chỉ cỡ milivôn, nên cảm biến dùng trong động cơ BLDC là một vi mạch gồm phần tử Hall, bộ khuếch đại và mạch so sánh có trễ (Schmitt trigger), cho ngõ ra số hai mức.
+
+Trong động cơ moay-ơ, ba cảm biến Hall được gắn trên stator, đối diện dãy nam châm của rotor qua khe hở không khí, và đặt lệch nhau 120° điện. Một số động cơ dùng cách đặt 60° điện; module SNR8503M hỗ trợ cả hai cách, mặc định 120° [1]. Khoảng cách cơ khí giữa hai cảm biến là $120^\circ/p$, tức khoảng 4,6° với $p = 26$ (cũng có thể đặt cách nhau $(120^\circ + k \cdot 360^\circ)/p$ mà vẫn cho cùng tín hiệu). Cảm biến thường dùng là loại chốt (latch): ngõ ra đổi trạng thái khi cực từ đi qua cảm biến đổi từ N sang S và ngược lại. Vì vậy mỗi ngõ ra là một xung vuông có hệ số chu kỳ khoảng 50 % và tần số bằng tần số điện $f_e$, ba ngõ ra lệch nhau 120° điện (Hình 1.1a). Tùy tài liệu, ba tín hiệu được ký hiệu H1, H2, H3 (module SNR8503M) hoặc HA, HB, HC (testboard Hệ thống B); báo cáo dùng ký hiệu $H_A H_B H_C$ khi nói về mã Hall.
+
+Ba tín hiệu Hall có các tính chất sau, được sử dụng trong đồ án:
+
+* **Sáu mã hợp lệ:** mã 3 bit $H_A H_B H_C$ đổi giá trị sau mỗi 60° điện và lặp lại sau mỗi chu kỳ điện. Với cách đặt 120°, hai mã 000 và 111 không xuất hiện khi cảm biến hoạt động bình thường. Nếu đọc được một trong hai mã này trong thời gian dài thì nhiều khả năng cảm biến bị mất nguồn, đứt dây hoặc chập dây tín hiệu; với ngõ ra cực thu hở có điện trở kéo lên, dây tín hiệu bị đứt được đọc là mức 1.
+* **Biết vị trí rotor ngay khi đứng yên:** mã Hall cho biết rotor đang nằm trong khoảng 60° điện nào kể cả khi động cơ chưa quay, nên bộ điều khiển chọn được ngay cặp pha để tạo mômen khởi động.
+* **Đo tốc độ:** mỗi chu kỳ điện có 6 lần đổi mã, tức $6p = 156$ lần trong một vòng bánh xe với $p = 26$. Gọi $T_{60}$ là khoảng thời gian giữa hai lần đổi mã liên tiếp, tốc độ quay là
+
+  $$
+  n = \frac{60}{6\,p\,T_{60}}\ \text{[vòng/phút]}
+  $$
+
+  Ở 25 km/h ($f_e \approx 150$ Hz), mã Hall đổi khoảng 900 lần mỗi giây, tức khoảng 1,1 ms một lần.
+* **Giao tiếp điện:** ngõ ra của cảm biến Hall trong động cơ xe đạp điện thường là loại cực thu hở (open collector), cần điện trở kéo lên đặt ở phía bộ điều khiển. Cảm biến được bộ điều khiển cấp nguồn 5 V qua bộ dây Hall 5 sợi (5 V, GND và ba dây tín hiệu). Do dây Hall đi chung cáp với ba dây pha mang dòng chuyển mạch lớn, ngõ vào thường có thêm bộ lọc RC để chống nhiễu. Hình 1.1b là mạch giao tiếp như vậy trên testboard của Hệ thống B: điện trở kéo lên 4,7 kΩ nối lên 3,3 V nên mức cao không vượt điện áp nguồn của vi điều khiển, bộ lọc 1 kΩ / 4,7 nF có hằng số thời gian 4,7 µs (mục 2.4.2).
+
+[INSERT IMAGE: images/ch1_hall_sensor.pdf — Hình 1.1. Cảm biến Hall trong động cơ BLDC: (a) ba cảm biến đặt lệch nhau 120° điện phía trên dãy nam châm của rotor (hình khai triển) và mã Hall tại một vị trí của rotor; (b) mạch giao tiếp của một cảm biến Hall ngõ ra cực thu hở trên testboard Hệ thống B]
+
+### 1.1.4. Điều khiển sáu bước theo cảm biến Hall
+
+Trong điều khiển sáu bước (six-step), mỗi mã Hall ứng với một khoảng 60° điện và chọn một cặp pha dẫn: một pha nối với cực dương của nguồn, một pha nối với cực âm, pha còn lại để hở. Mỗi khi mã Hall thay đổi, bộ điều khiển chuyển sang cặp pha kế tiếp; nhờ vậy từ trường stator luôn đi trước từ trường rotor trong khoảng 60–120° điện và tạo mômen theo chiều quay [8][9]. Bảng 1.1 là một ví dụ về bảng chuyển mạch; bảng thực tế phụ thuộc vào vị trí lắp cảm biến, thứ tự nối dây Hall – pha và chiều quay của từng động cơ.
 
 **Bảng 1.1.** Ví dụ bảng chuyển mạch sáu bước (chiều quay thuận, Hall 120°)
 
@@ -126,34 +153,20 @@ Ba cảm biến Hall đặt lệch nhau 120° điện cho ra mã 3 bit $H_A H_B 
 | 5 | 240–300° | 011 | W | U | V |
 | 6 | 300–360° | 001 | W | V | U |
 
+Khi cảm biến được lắp đúng vị trí, mỗi lần đổi mã Hall trùng với một thời điểm chuyển mạch tối ưu: cạnh của tín hiệu Hall đến sau điểm qua không của BEMF ở pha đang hở 30° điện (Hình 1.2). Do đó bộ điều khiển chỉ cần tra bảng mỗi khi có cạnh Hall, không phải tính thời điểm chuyển mạch. Để đảo chiều quay, bộ điều khiển đổi vai trò của hai pha dẫn (pha nối cực dương và pha nối cực âm) ứng với mỗi mã Hall; module SNR8503M chọn chiều quay bằng chân CW/CCW [1].
+
 Tốc độ được điều chỉnh bằng cách điều chế PWM một trong hai khóa của cặp pha dẫn. Module SNR8503M dùng phương thức "PWM nhánh trên, nhánh dưới dẫn hoàn toàn" (upper arm PWM, lower arm fully open) [1].
 
-[INSERT IMAGE: images/ch1_bldc_sixstep.pdf — Hình 1.1. Chuyển mạch sáu bước theo cảm biến Hall: mã Hall, dòng pha lý tưởng và BEMF hình thang]
+[INSERT IMAGE: images/ch1_bldc_sixstep.pdf — Hình 1.2. Chuyển mạch sáu bước theo cảm biến Hall: mã Hall, dòng pha lý tưởng và BEMF hình thang]
 
-### 1.1.4. Điều khiển không cảm biến Hall (sensorless)
+### 1.1.5. Phương án dùng trong nguyên mẫu
 
-Phương pháp không cảm biến bỏ ba cảm biến Hall và suy ra vị trí rotor từ chính các đại lượng điện. Phương pháp phổ biến nhất cho điều khiển sáu bước là **phát hiện điểm qua không (zero crossing) của BEMF** trên pha hở:
+Động cơ dùng trong đồ án có bộ dây Hall 5 sợi, và cả hai hệ thống đều điều khiển động cơ bằng **chuyển mạch sáu bước theo cảm biến Hall**:
 
-* Trong mỗi bước, pha không dẫn dòng là pha hở; điện áp tại đầu pha này bằng điện áp trung tính cộng với BEMF của pha. Khi so sánh điện áp đầu pha hở với điểm trung tính ảo (xấp xỉ $V_{DC}/2$, hoặc trung tính tạo bằng mạng điện trở), thời điểm hai điện áp bằng nhau là điểm BEMF qua không.
-* Với BEMF hình thang, điểm qua không xuất hiện **giữa** khoảng 60° của pha hở, tức là **sớm hơn thời điểm chuyển mạch tối ưu 30° điện**. Do đó bộ điều khiển chờ thêm một khoảng thời gian tương ứng 30° rồi mới chuyển bước:
+* **Hệ thống A:** bộ dây Hall nối trực tiếp vào cổng Hall của module SNR8503M. Đây là phiên bản module dành cho động cơ có cảm biến Hall (tài liệu [1] ghi rõ động cơ không có Hall không dùng được với module này); việc đọc Hall và chuyển mạch do firmware của module đảm nhận. STM32F407 nhận tốc độ qua tín hiệu FG (mục 1.4.1). Firmware của đồ án có thêm tùy chọn đọc song song ba tín hiệu Hall để giám sát (mục 3.2.5), hiện đang tắt.
+* **Hệ thống B:** ba tín hiệu Hall đi qua mạch giao tiếp ở Hình 1.1b vào STM32F103; firmware của vi điều khiển tự tra bảng chuyển mạch và điều khiển ba driver nửa cầu (mục 2.4.2 và 3.5.2).
 
-$$
-t_{30^\circ} = \frac{T_{60^\circ}}{2}, \qquad T_{60^\circ} = \frac{1}{6 f_e}
-$$
-
-trong đó $T_{60^\circ}$ được ước lượng từ khoảng cách giữa hai lần qua không liên tiếp.
-
-* Khi rotor đứng yên, BEMF bằng 0 nên không thể xác định vị trí. Quá trình khởi động gồm ba giai đoạn: **định vị** (cấp dòng vào hai pha để kéo rotor về vị trí biết trước), **khởi động vòng hở** (chuyển mạch cưỡng bức với tần số tăng dần) và **chuyển sang vòng kín** khi BEMF đủ lớn để phát hiện tin cậy.
-
-Nhược điểm của phương pháp không cảm biến là khó khởi động khi có tải lớn (trường hợp xe đạp điện đứng yên và có người ngồi), nhạy với nhiễu chuyển mạch PWM và hoạt động kém ở tốc độ thấp. Ví dụ, tài liệu gỡ lỗi của phiên bản không cảm biến của chính module SNR8503M [2] yêu cầu người dùng chỉnh các tham số như độ rộng xung khởi động (0,05–0,3), thời gian kéo cưỡng bức (100–500 ms) và hệ số bù pha, đồng thời yêu cầu mạch chia áp BEMF để điện áp đưa vào chân vi điều khiển nằm trong khoảng 0,5–2,5 V.
-
-[INSERT IMAGE: images/ch1_bldc_sensorless.pdf — Hình 1.2. (a) Phát hiện điểm qua không của BEMF trên pha hở và chuyển mạch trễ 30°; (b) trình tự khởi động của bộ điều khiển không cảm biến]
-
-### 1.1.5. Lựa chọn cho nguyên mẫu
-
-Động cơ dùng trong đồ án có bộ dây Hall 5 sợi (5 V, GND, H1, H2, H3), và module SNR8503M dùng trong Hệ thống A là phiên bản **có cảm biến Hall** (tài liệu [1] ghi rõ động cơ không có Hall không dùng được với module này). Testboard của Hệ thống B cũng được thiết kế với ngõ vào Hall (mục 2.4.2). Vì vậy cả hai hệ thống hiện tại đều dùng **chuyển mạch theo cảm biến Hall**, đây là phương án tin cậy hơn cho giai đoạn đầu của việc khảo sát. Phương pháp không cảm biến được trình bày như cơ sở lý thuyết và là một hướng phát triển (mục 5.3).
-
-[TODO: xác nhận với giảng viên hướng dẫn cách diễn đạt "động cơ BLDC không cảm biến Hall" trong tên đề tài, vì phần cứng hiện tại của cả hai hệ thống đều dùng cảm biến Hall]
+Đối với xe đạp điện, ưu điểm chính của cảm biến Hall là vị trí rotor được biết ngay từ khi đứng yên, nên động cơ khởi động được với mômen lớn khi xe đang chở người và hoạt động ổn định ở tốc độ thấp. Đây cũng là điểm khác với các phương pháp ước lượng vị trí từ BEMF, vốn không xác định được vị trí khi rotor đứng yên. Đổi lại, động cơ cần thêm năm dây, và cảm biến có thể hỏng hoặc bị nhiễu, nên bộ điều khiển cần phát hiện được mã Hall không hợp lệ.
 
 ## 1.2. Nguyên lý điều chế độ rộng xung (PWM)
 
@@ -167,7 +180,7 @@ $$
 
 Trong đồ án, PWM xuất hiện với hai vai trò khác nhau:
 
-1. **PWM công suất** bên trong bộ nghịch lưu: các MOSFET được đóng – ngắt để điều chỉnh điện áp trung bình đặt lên cuộn dây. Tần số thường được chọn trong vùng 10–20 kHz hoặc cao hơn để giảm tiếng ồn nghe thấy và gợn dòng (module SNR8503M dùng tần số sóng mang 16 kHz [1]); tần số càng cao thì gợn dòng càng nhỏ nhưng tổn hao chuyển mạch càng lớn [11].
+1. **PWM công suất** bên trong bộ nghịch lưu: các MOSFET được đóng – ngắt để điều chỉnh điện áp trung bình đặt lên cuộn dây. Tần số thường được chọn trong vùng 10–20 kHz hoặc cao hơn để giảm tiếng ồn nghe thấy và gợn dòng (module SNR8503M dùng tần số sóng mang 16 kHz [1]); tần số càng cao thì gợn dòng càng nhỏ nhưng tổn hao chuyển mạch càng lớn [10].
 2. **PWM làm tín hiệu lệnh**: ở Hệ thống A, STM32 không đóng – ngắt công suất mà chỉ gửi một tín hiệu PWM mức logic tới chân VSP/PWM của module SNR8503M (chấp nhận tần số 1–20 kHz, hệ số chu kỳ 10–100 %). Module hiểu hệ số chu kỳ này là lệnh tốc độ.
 
 Trên STM32, tín hiệu PWM được tạo bằng bộ định thời (timer). Với xung nhịp timer $f_{TIM}$, bộ chia trước $PSC$, thanh ghi chu kỳ $ARR$ và thanh ghi so sánh $CCR$:
@@ -182,13 +195,13 @@ Firmware của Hệ thống A dùng TIM3 kênh 1 (chân PC6): $f_{TIM} = 84$ MHz
 
 ### 1.3.1. MOSFET công suất
 
-MOSFET kênh N công suất là khóa điện tử điều khiển bằng điện áp cổng – nguồn $V_{GS}$. Các thông số quan trọng khi chọn MOSFET cho bộ điều khiển động cơ là điện áp chịu đựng $V_{DS}$, dòng định mức $I_D$, điện trở dẫn $R_{DS(on)}$, điện áp ngưỡng $V_{GS(th)}$, điện tích cổng $Q_g$ và diode thân (body diode). Tổn hao gồm hai thành phần chính [11]:
+MOSFET kênh N công suất là khóa điện tử điều khiển bằng điện áp cổng – nguồn $V_{GS}$. Các thông số quan trọng khi chọn MOSFET cho bộ điều khiển động cơ là điện áp chịu đựng $V_{DS}$, dòng định mức $I_D$, điện trở dẫn $R_{DS(on)}$, điện áp ngưỡng $V_{GS(th)}$, điện tích cổng $Q_g$ và diode thân (body diode). Tổn hao gồm hai thành phần chính [10]:
 
 $$
 P_{cond} = I_{rms}^2\, R_{DS(on)}, \qquad P_{sw} \approx \frac{1}{2} V_{DS}\, I_D\, (t_r + t_f)\, f_{sw}
 $$
 
-Để MOSFET dẫn bão hòa với $R_{DS(on)}$ nhỏ, $V_{GS}$ thường cần 10–15 V, lớn hơn mức logic 3,3 V của vi điều khiển, do đó cần mạch driver cổng. Hệ thống B dùng MOSFET IRFB4115 (150 V) [7].
+Để MOSFET dẫn bão hòa với $R_{DS(on)}$ nhỏ, $V_{GS}$ thường cần 10–15 V, lớn hơn mức logic 3,3 V của vi điều khiển, do đó cần mạch driver cổng. Hệ thống B dùng MOSFET IRFB4115 (150 V) [6].
 
 ### 1.3.2. Cầu H, nửa cầu và bộ nghịch lưu ba pha
 
@@ -200,7 +213,7 @@ Một **nửa cầu (half-bridge)** gồm hai MOSFET mắc nối tiếp giữa n
 
 MOSFET nhánh dưới có cực nguồn nối đất nên có thể điều khiển trực tiếp bằng điện áp 10–15 V so với đất. MOSFET nhánh trên có cực nguồn nối vào điểm giữa (pha) – điểm này dao động giữa 0 và $V_{DC}$ – nên điện áp cổng phải được tạo **so với điểm pha**. Driver nửa cầu như IR2104 giải quyết việc này bằng tầng dịch mức cao áp và **mạch bootstrap**:
 
-* Khi khóa dưới dẫn, điểm pha $V_S$ gần bằng 0, tụ bootstrap $C_{BS}$ được nạp từ nguồn $V_{CC}$ qua diode $D_{BS}$ tới khoảng $V_{CC} - V_F$ [6].
+* Khi khóa dưới dẫn, điểm pha $V_S$ gần bằng 0, tụ bootstrap $C_{BS}$ được nạp từ nguồn $V_{CC}$ qua diode $D_{BS}$ tới khoảng $V_{CC} - V_F$ [5].
 * Khi khóa trên dẫn, $V_S$ tăng lên gần $V_{DC}$, diode $D_{BS}$ phân cực ngược, tụ $C_{BS}$ đóng vai trò nguồn nổi cấp cho tầng ra phía cao (chân $V_B$–$V_S$).
 * Hệ quả: khóa dưới phải được mở định kỳ để nạp lại $C_{BS}$, nên hệ số chu kỳ của khóa trên không thể giữ 100 % liên tục trong thời gian dài.
 
@@ -210,11 +223,11 @@ $$
 C_{BS} \geq \frac{Q_{tot}}{\Delta V_{BS}}, \qquad Q_{tot} \approx Q_g + I_{qbs}\, t_{on,max} + Q_{ls}
 $$
 
-IR2104 có một ngõ vào IN (IN = 1: HO dẫn, IN = 0: LO dẫn) và một ngõ vào cho phép $\overline{SD}$ tích cực mức thấp ($\overline{SD}$ = 0: cả hai đầu ra tắt), có thời gian chết nội khoảng 520 ns [6]. Như vậy chỉ cần hai tín hiệu cho mỗi pha: IN điều chế PWM, $\overline{SD}$ chọn pha hở. Hình 1.5 là sơ đồ một nhánh (pha U) của testboard Hệ thống B, minh họa đầy đủ các thành phần: điện trở hạn dòng nạp R12, diode bootstrap D4 (UF4007, phục hồi nhanh), tụ bootstrap C25 + C26, điện trở cổng 10 Ω kèm diode xả nhanh SS14, và điện trở 10 kΩ giữ cổng ở mức thấp khi chưa có tín hiệu.
+IR2104 có một ngõ vào IN (IN = 1: HO dẫn, IN = 0: LO dẫn) và một ngõ vào cho phép $\overline{SD}$ tích cực mức thấp ($\overline{SD}$ = 0: cả hai đầu ra tắt), có thời gian chết nội khoảng 520 ns [5]. Như vậy chỉ cần hai tín hiệu cho mỗi pha: IN điều chế PWM, $\overline{SD}$ chọn pha hở. Hình 1.5 là sơ đồ một nhánh (pha U) của testboard Hệ thống B, minh họa đầy đủ các thành phần: điện trở hạn dòng nạp R12, diode bootstrap D4 (UF4007, phục hồi nhanh), tụ bootstrap C25 + C26, điện trở cổng 10 Ω kèm diode xả nhanh SS14, và điện trở 10 kΩ giữ cổng ở mức thấp khi chưa có tín hiệu.
 
 [INSERT IMAGE: images/ch1_half_bridge_bootstrap.pdf — Hình 1.5. Driver nửa cầu IR2104 với mạch bootstrap, vẽ lại từ nhánh pha U của testboard Hệ thống B (Schematic_testboard.pdf)]
 
-Với điện tích cổng của IRFB4115 cỡ $Q_g \approx 77$ nC (giá trị điển hình [7]) và $C_{BS} = 2{,}2\,\mu F + 10\,\mu F = 12{,}2\,\mu F$, độ sụt áp trên tụ bootstrap sau mỗi lần nạp cổng chỉ khoảng:
+Với điện tích cổng của IRFB4115 cỡ $Q_g \approx 77$ nC (giá trị điển hình [6]) và $C_{BS} = 2{,}2\,\mu F + 10\,\mu F = 12{,}2\,\mu F$, độ sụt áp trên tụ bootstrap sau mỗi lần nạp cổng chỉ khoảng:
 
 $$
 \Delta V_{BS} \approx \frac{Q_g}{C_{BS}} = \frac{77\ \text{nC}}{12{,}2\ \mu\text{F}} \approx 6{,}3\ \text{mV}
@@ -260,7 +273,7 @@ Tay phanh xe đạp điện có công tắc (hoặc cảm biến Hall) đóng xu
 
 ## 1.5. Vi điều khiển STM32F407ZGT6 và board phát triển
 
-STM32F407ZGT6 là vi điều khiển 32 bit lõi ARM Cortex-M4 có bộ xử lý số thực (FPU), tần số tối đa 168 MHz, 1 MB Flash, 192 KB SRAM (128 KB SRAM chính và 64 KB CCM), vỏ LQFP144 [3][4]. Bảng 1.2 liệt kê các ngoại vi được firmware của Hệ thống A sử dụng.
+STM32F407ZGT6 là vi điều khiển 32 bit lõi ARM Cortex-M4 có bộ xử lý số thực (FPU), tần số tối đa 168 MHz, 1 MB Flash, 192 KB SRAM (128 KB SRAM chính và 64 KB CCM), vỏ LQFP144 [2][3]. Bảng 1.2 liệt kê các ngoại vi được firmware của Hệ thống A sử dụng.
 
 **Bảng 1.2.** Ngoại vi STM32F407 và tài nguyên board phát triển được sử dụng
 
@@ -278,7 +291,7 @@ STM32F407ZGT6 là vi điều khiển 32 bit lõi ARM Cortex-M4 có bộ xử lý
 | IWDG | — | Watchdog độc lập, timeout khoảng 1 s |
 | GPIO | PE4, PF9, PF10 | LED trạng thái, tín hiệu "ESP ready", cấp nguồn ESP |
 
-Board phát triển STM32F407ZGT6 [3] tích hợp sẵn LCD có cảm ứng, module ESP-12E, mạch RS232, EEPROM, biến trở VR1 có đệm LM358 và hai header mở rộng P10, P11 (mỗi header 10 chân, có sẵn +5 V và GND). Việc tận dụng các tài nguyên này giúp Hệ thống A tập trung vào phần điều khiển mà không phải thiết kế thêm phần cứng giao diện người dùng.
+Board phát triển STM32F407ZGT6 [2] tích hợp sẵn LCD có cảm ứng, module ESP-12E, mạch RS232, EEPROM, biến trở VR1 có đệm LM358 và hai header mở rộng P10, P11 (mỗi header 10 chân, có sẵn +5 V và GND). Việc tận dụng các tài nguyên này giúp Hệ thống A tập trung vào phần điều khiển mà không phải thiết kế thêm phần cứng giao diện người dùng.
 
 ## 1.6. Module điều khiển động cơ SNR8503M
 
@@ -333,11 +346,11 @@ Module SNR8503M_6-80V_20A HALL BLDC MODULE của hãng Snaner [1] là mạch đi
 
 ## 1.7. Các công nghệ phần mềm sử dụng
 
-* **FreeRTOS V10.3.1** [12] qua lớp giao diện CMSIS-RTOS2: lập lịch ưu tiên có chiếm quyền, cho phép tách các chức năng có yêu cầu thời gian khác nhau (vòng điều khiển 10 ms, giao diện 100 ms, lưu EEPROM trì hoãn) thành các tác vụ độc lập.
-* **LVGL 9.6** [13]: thư viện đồ họa nhúng dùng để xây dựng giao diện LCD cảm ứng.
+* **FreeRTOS V10.3.1** [11] qua lớp giao diện CMSIS-RTOS2: lập lịch ưu tiên có chiếm quyền, cho phép tách các chức năng có yêu cầu thời gian khác nhau (vòng điều khiển 10 ms, giao diện 100 ms, lưu EEPROM trì hoãn) thành các tác vụ độc lập.
+* **LVGL 9.6** [12]: thư viện đồ họa nhúng dùng để xây dựng giao diện LCD cảm ứng.
 * **STM32CubeMX / STM32 HAL**: sinh mã cấu hình ngoại vi (file `ebike-SNR8503M.ioc`).
 * **CMake + Ninja, arm-none-eabi-gcc 14.2.1**: hệ thống build firmware STM32 (preset Debug/Release).
-* **PlatformIO, Arduino core cho ESP8266 (espressif8266@4.2.1), ESPAsyncWebServer, LittleFS**: firmware của module Wi-Fi ESP-12E (ESP8266 [14]), phục vụ trang web điều khiển; dữ liệu thời gian thực được đẩy tới trình duyệt bằng **Server-Sent Events (SSE)**.
+* **PlatformIO, Arduino core cho ESP8266 (espressif8266@4.2.1), ESPAsyncWebServer, LittleFS**: firmware của module Wi-Fi ESP-12E (ESP8266 [13]), phục vụ trang web điều khiển; dữ liệu thời gian thực được đẩy tới trình duyệt bằng **Server-Sent Events (SSE)**.
 * **CRC-16/CCITT-FALSE**: mã kiểm tra cho các khung dữ liệu giữa STM32 và ESP8266 và cho bản ghi cấu hình trong EEPROM (đa thức $x^{16} + x^{12} + x^5 + 1$, giá trị khởi tạo 0xFFFF).
 * **Kiểm thử trên máy tính (host test)**: các module không phụ thuộc phần cứng (tính tốc độ từ FG, giải mã lỗi, hiệu chuẩn tốc độ, giao thức) được biên dịch bằng gcc trên PC và kiểm tra tự động.
 
@@ -362,7 +375,7 @@ Hai hệ thống dùng chung động cơ, bộ dây Hall, nguồn thử nghiệm
 | Tầng công suất | Có sẵn trong module SNR8503M | Tự thiết kế: 3 × IR2104 + 6 × IRFB4115 |
 | Chuyển mạch theo Hall | Do firmware của module thực hiện | Do firmware STM32F103 thực hiện (dự kiến) |
 | Tín hiệu do MCU tạo ra | 1 PWM lệnh tốc độ 5 kHz | 3 tín hiệu IN (PWM) + 3 tín hiệu $\overline{SD}$ |
-| Phản hồi | FG (tốc độ, mã lỗi) | 3 tín hiệu Hall, dòng nhánh dưới (shunt) |
+| Phản hồi | FG (tốc độ, mã lỗi); tùy chọn đọc song song 3 tín hiệu Hall (đang tắt) | 3 tín hiệu Hall, dòng nhánh dưới (shunt) |
 | Bảo vệ công suất | Của module (quá dòng, quá nhiệt, kẹt rotor…) | Cầu chì, đo dòng; bảo vệ bằng firmware (dự kiến) |
 | Giao diện người dùng | LCD cảm ứng, web (ESP8266), RS232 | Chưa có (LED, SWD) |
 | Trạng thái | **Hoạt động**, đã kiểm thử trên bàn thử | **Đang phát triển**: đã hàn, cấp điện nhưng bánh xe chưa quay |
@@ -471,11 +484,16 @@ Testboard P11 là một mạch nhỏ cắm vào header P11 của board phát tri
 
 | Chân P11 | Chân MCU | Tín hiệu | Nối tới |
 |---|---|---|---|
+| P11-2 | PG12 (EXTI12) | HALL_A (tùy chọn) | Dây H1 tại cổng Hall của SNR8503M qua bộ chia 47 kΩ / 100 kΩ – chưa lắp, chức năng đang tắt |
+| P11-4 | PG13 (EXTI13) | HALL_B (tùy chọn) | Dây H2, mạch như trên – chưa lắp |
 | P11-5 | PC3 (ADC1_IN13) | EXT_THROTTLE | Dây tín hiệu tay ga qua bộ chia 10 kΩ / 15 kΩ |
 | P11-6 | PC6 (TIM3_CH1) | THROTTLE_PWM | Tầng 2 × 2N3904 → chân 8 VSP/PWM của SNR8503M |
+| P11-7 | PG14 (EXTI14) | HALL_C (tùy chọn) | Dây H3, mạch như trên – chưa lắp |
 | P11-8 | PC7 (EXTI7) | MOTOR_FG | Chân 9 FG của SNR8503M qua bộ chia 47 kΩ / 100 kΩ |
 | P11-9 | — | +5 V | Nguồn cho tầng transistor và dây đỏ tay ga |
 | P11-10 | — | GND | Chân 6 GND của SNR8503M, dây đen tay ga |
+
+Ba chân P11-2, P11-4 và P11-7 dành cho chức năng trích tín hiệu Hall (Hall tap): mỗi dây H1–H3 tại cổng Hall của module được nối song song, qua bộ chia 47 kΩ / 100 kΩ giống ngõ vào FG, tới một chân ngắt ngoài của STM32. Tải thêm khoảng 147 kΩ trên mỗi dây Hall rất nhỏ so với điện trở kéo lên thường dùng cho cảm biến Hall (cỡ vài kΩ), nên không ảnh hưởng tới việc đọc Hall của module. Firmware đã hỗ trợ chức năng này (mục 3.2.5) nhưng đang tắt, và testboard P11 hiện tại chưa lắp ba bộ chia tương ứng.
 
 Ngõ vào phanh dùng header P10 (P10-2, PD2) với điện trở 1 kΩ nối tiếp, tụ 100 nF xuống GND và điện trở kéo lên bên trong vi điều khiển. [TODO: mô tả cách tạo tín hiệu phanh trên bàn thử, ví dụ công tắc nối PD2 xuống GND hoặc tay phanh thật]
 
@@ -542,10 +560,10 @@ Testboard Hệ thống B được thiết kế trên phần mềm Altium (file `
 | Nguồn vào công suất | Đầu nối P1 (48–60 V), cầu chì F2 25 A / 80 VDC (chậm) | Cấp VBAT_POWER cho ba nửa cầu |
 | Tụ bus DC | C27–C29: 3 × 220 µF / 100 V; mỗi nhánh thêm 100 nF / 100 V + 1 µF | Giảm gợn áp và cảm kháng đường nguồn khi chuyển mạch |
 | Nguồn logic | Khóa điện (P2), F1 1 A, diode SS210, 2 × SMBJ36A nối tiếp; XL7015 → 12 V; XL1509-5.0 → 5 V; AMS1117-3.3 → 3,3 V | TVS nối tiếp có điện áp làm việc 72 V; $V_{12} = 1{,}25\,(1 + 34/3{,}9) \approx 12{,}15$ V |
-| Vi điều khiển | Blue Pill STM32F103C8T6 (72 MHz), SWD (P3), LED1 (PB1) | TIM1 có ngõ ra bù và thời gian chết phần cứng [5] |
+| Vi điều khiển | Blue Pill STM32F103C8T6 (72 MHz), SWD (P3), LED1 (PB1) | TIM1 có ngõ ra bù và thời gian chết phần cứng [4] |
 | Driver cổng | 3 × IR2104 (U5, U6, U8); IN và $\overline{SD}$ qua 470 Ω; $\overline{SD}$ kéo xuống 100 kΩ | Bootstrap: R12 4,7 Ω + UF4007 + 2,2 µF / 50 V + 10 µF; tụ nguồn 12 V: 100 nF + 100 µF / 25 V |
 | MOSFET | 6 × IRFB4115 (Q1–Q6) | Cổng: 10 Ω nối tiếp + diode SS14 xả nhanh, 10 kΩ cổng – nguồn |
-| Đo dòng | Shunt 2 × 5 mΩ song song (2,5 mΩ), MCP601 [8] khuếch đại vi sai hệ số 47, lọc 1 kΩ / 220 nF | Ngõ ra I_sense về PB0 |
+| Đo dòng | Shunt 2 × 5 mΩ song song (2,5 mΩ), MCP601 [7] khuếch đại vi sai hệ số 47, lọc 1 kΩ / 220 nF | Ngõ ra I_sense về PB0 |
 | Ngõ vào Hall | P6/P12; tùy loại cảm biến: hở collector (kéo lên 4,7 kΩ, lọc 1 kΩ + 4,7 nF) hoặc đẩy – kéo 5 V (chia 12 kΩ / 20 kΩ + 4,7 nF) | Về PB6, PB7, PB8 |
 | Ngõ vào khác | Tay ga (PA4), phanh (PA5), SP1/SP3 (PB10/PB11) | |
 | Đầu ra pha | P7, P8, P11 (U, V, W) | P11 ở đây là ký hiệu đầu nối trên sơ đồ testboard Hệ thống B, khác header P11 của board STM32F407 trong Hệ thống A |
@@ -787,7 +805,7 @@ Hàm `speed_cal_table_valid()` kiểm tra bảng tăng dần ở cả hai cột;
 
 Bộ governor (mục 2.5.3) bổ sung cho bảng hiệu chuẩn: nếu tốc độ đo từ FG vượt giới hạn (ví dụ do điện áp nguồn cao hơn lúc hiệu chuẩn), đầu ra được giảm dần cho tới khi tốc độ về dưới giới hạn.
 
-### 3.2.5. Đo tốc độ từ FG và hiệu chuẩn bánh xe
+### 3.2.5. Đo tốc độ từ FG, trích tín hiệu Hall và hiệu chuẩn bánh xe
 
 Từ chu kỳ FG $T_{FG}$ (µs) đo được bằng nhãn thời gian TIM5, firmware tính tốc độ động cơ và tốc độ xe bằng số nguyên 64 bit:
 
@@ -812,6 +830,14 @@ với $p = 26$ cặp cực, $C = 1200$ mm, $g_{\times 100} = 100$ (truyền đ�
   $$
 
 Chu vi ước lượng theo kích thước danh định có thể sai lệch vài phần trăm so với chu vi lăn thực tế (phụ thuộc áp suất lốp và tải). [TODO: nếu có điều kiện, đo chu vi lăn thực tế bằng cách lăn bánh xe một vòng trên mặt phẳng và so sánh]
+
+**Trích tín hiệu Hall (tùy chọn).** Khi bật `CFG_HALL_TAP_ENABLE`, firmware đọc thêm ba tín hiệu Hall H1–H3 của động cơ qua PG12–PG14 (P11-2, P11-4, P11-7; mỗi dây qua bộ chia 47 kΩ / 100 kΩ như FG). Ngắt EXTI ở cả hai cạnh ghi lại mã Hall và nhãn thời gian 1 µs của mỗi lần đổi mã. Từ khoảng thời gian của 6 lần đổi mã gần nhất, tức một chu kỳ điện $T_e$, tốc độ động cơ được tính độc lập với FG:
+
+$$
+n_{Hall} = \frac{60 \cdot 10^6}{T_e\,[\mu s]\; p}
+$$
+
+Mã Hall được hiển thị trên LCD ("ok" hoặc "ERR") và được gửi lên web trong khung `$TEL`. Nếu mã 000 hoặc 111 kéo dài quá 200 ms, firmware ghi nhật ký và bật cờ cảnh báo HALL; cờ này chỉ cắt đầu ra khi bật thêm `CFG_HALL_FAULT_CUTS`. Ngắt Hall có cơ chế chống nhiễu giống FG: quá 200 cạnh trong một chu kỳ điều khiển thì tạm che ngắt 100 ms. Trong phiên bản hiện tại chức năng này **đang tắt** (LCD hiển thị "n/a") và testboard P11 chưa lắp ba bộ chia tương ứng, nên Hệ thống A chưa giám sát trực tiếp cảm biến Hall.
 
 ### 3.2.6. An toàn: phanh, kích hoạt đầu ra và giám sát
 
@@ -883,6 +909,7 @@ Mỗi dòng nhật ký có nhãn thời gian, mức (E/W/I), nhóm (ví dụ `MO
 | `CFG_EXT_THR_MIN/MAX_MV` | 1100 / 3900 | Dải điện áp tay ga ngoài ứng với 0–100 % |
 | `CFG_BATT_SENSE_ENABLE`, đo dòng | 0 | Chưa đo điện áp pin và dòng điện |
 | `CFG_HALL_TAP_ENABLE` | 0 | Không trích tín hiệu Hall về STM32 |
+| `CFG_HALL_FAULT_CUTS` | 0 | Mã Hall không hợp lệ chỉ gây cảnh báo, không cắt đầu ra |
 | `CFG_PERSIST_SOURCE` | 0 | Luôn khởi động với nguồn ga VR1 |
 | `CFG_SETTINGS_SAVE_DELAY_MS` | 1500 | Trì hoãn ghi EEPROM |
 | `CFG_WDG_CONTROL_TIMEOUT_MS` / `CFG_WDG_TASK_TIMEOUT_MS` | 100 / 3000 | Thời hạn heartbeat |
@@ -905,6 +932,8 @@ Module SNR8503M được dùng **nguyên cấu hình xuất xưởng**, không n
 | | 9 (FG) | Bộ chia 47 kΩ / 100 kΩ → PC7 | |
 | | 7 (5V) | Để trống | Không dùng để cấp nguồn |
 | | 11 (CW/CCW) | [TODO: hở (CW) hay nối GND (CCW)] | Chỉ thay đổi khi đã tắt nguồn |
+
+**Xác định thứ tự dây Hall – pha.** Bảng chuyển mạch trong firmware của module chỉ đúng khi thứ tự dây Hall và thứ tự dây pha khớp nhau. Theo hướng dẫn của nhà sản xuất [1]: nối năm dây Hall trước (phân biệt đúng hai dây nguồn Hall với ba dây tín hiệu) và giữ nguyên; đặt nguồn ở điện áp thấp, giới hạn dòng nhỏ; sau đó lần lượt thử sáu cách hoán vị ba dây pha vào U, V, W. Chỉ một trong sáu tổ hợp làm động cơ quay êm. Các tổ hợp sai biểu hiện bằng việc động cơ không khởi động, rung giật hoặc khó khởi động, hoặc module chuyển sang bảo vệ quá dòng hay kẹt rotor. [TODO: ghi lại tổ hợp dây đã dùng và cách xác định: theo màu dây chuẩn của động cơ hay thử sáu tổ hợp]
 
 Trình tự cấp nguồn được áp dụng: cấp nguồn cho board STM32 trước (đầu ra PWM ở mức thấp, LCD hiển thị ARMING/READY), sau đó mới cấp 48 V cho module; ở trạng thái chờ, LED của module nháy 1 Hz và FG ở mức thấp. Khi tắt thì làm ngược lại. Vì dòng tiêu thụ khi bánh xe quay tự do nhỏ hơn nhiều so với 5 A, module không cần tản nhiệt cưỡng bức theo khuyến cáo của nhà sản xuất [1].
 
@@ -953,6 +982,7 @@ Các bước chế tạo và kiểm tra:
 Kho mã nguồn hiện tại chưa chứa firmware cho Hệ thống B. [TODO: nếu đã có chương trình thử nghiệm cho Blue Pill, mô tả ngắn và đưa vào kho mã] Firmware dự kiến gồm các phần:
 
 * **Đọc Hall:** ba ngõ vào PB6–PB8 (TIM4) với ngắt khi có cạnh, hoặc chế độ giao tiếp cảm biến Hall của timer (XOR ba ngõ vào để đo khoảng thời gian giữa hai lần đổi mã, phục vụ tính tốc độ).
+* **Kế thừa từ Hệ thống A:** phần đọc mã Hall, phát hiện mã 000/111 và tính tốc độ từ 6 lần đổi mã đã có trong chức năng trích Hall của Hệ thống A (`App/Motor/motor_sense.c`) và có thể dùng lại.
 * **Bảng chuyển mạch:** ánh xạ mã Hall → (pha PWM, pha nối âm, pha hở), xác định bằng thực nghiệm ở điện áp thấp và so sánh với Hệ thống A.
 * **Tạo tín hiệu cho IR2104:** TIM1 tạo PWM trên kênh IN của pha dẫn; các kênh nối với $\overline{SD}$ và các kênh IN còn lại ở chế độ cưỡng bức mức, được nạp trước và cập nhật đồng thời bằng sự kiện COM của TIM1 khi đổi bước. Hệ số chu kỳ tối đa được giới hạn dưới 100 % để tụ bootstrap được nạp lại (mục 1.3.3).
 * **Bảo vệ:** đọc dòng qua PB0, cắt ($\overline{SD}$ = 0 cả ba pha) khi quá ngưỡng, khi phanh hoặc khi mã Hall không hợp lệ (000/111).
@@ -1058,7 +1088,7 @@ Các phép thử phần cứng được tiến hành theo trình tự tăng dầ
 | Công cụ | Thông số / phiên bản | Mục đích |
 |---|---|---|
 | Đồng hồ vạn năng (VOM) | [TODO: hãng, model] | Điện áp nguồn, mức logic tĩnh, điện áp trung bình PWM, kiểm tra thông mạch và ngắn mạch |
-| Oscilloscope 1 kênh | [TODO: hãng, model, băng thông, tốc độ lấy mẫu] | Dạng sóng PWM (tần số, hệ số chu kỳ, biên độ), tín hiệu FG |
+| Oscilloscope 1 kênh | [TODO: hãng, model, băng thông, tốc độ lấy mẫu] | Dạng sóng PWM (tần số, hệ số chu kỳ, biên độ), tín hiệu FG và tín hiệu Hall |
 | Nguồn DC bench supply | 48 V / 2 A, [TODO: hãng, model] | Cấp nguồn cho module SNR8503M với giới hạn dòng |
 | Nguồn cho board STM32 | [TODO: adapter 12 V hay mạch hạ áp từ 48 V] | |
 | Máy tính + bộ chuyển USB – RS232 | [TODO: phần mềm terminal] | Console, nhật ký, lệnh `status`, `fg`, `tasks` |
@@ -1078,6 +1108,7 @@ Hạn chế của oscilloscope một kênh là không quan sát được đồng
 | TP5 | P11-9 | +5 V |
 | TP6 | Dây tín hiệu tay ga và PC3 (P11-5) | $V_{PC3} = 0{,}6\,V_{thr}$ |
 | TP7 | VCC – GND của module | 48 V (bench supply) |
+| TP8 | Dây tín hiệu Hall H1, H2, H3 tại cổng Hall của SNR8503M (chân 15, 14, 13; GND chân 12) | Mức 0 / ≈ 5 V; khi quay bánh xe bằng tay, mỗi dây có 26 chu kỳ trong một vòng bánh xe |
 
 [INSERT IMAGE: images/ch4_test_setup.pdf — Hình 4.4. Sơ đồ bố trí thử nghiệm, dụng cụ đo và các điểm đo của Hệ thống A]
 
@@ -1101,7 +1132,7 @@ Quy trình gồm sáu giai đoạn, kế thừa từ tài liệu `docs/BRINGUP.m
 3. **Giai đoạn 2 – ESP8266:** truy cập trang web, kiểm tra telemetry, nhật ký, đặt tốc độ tối đa, console web.
 4. **Giai đoạn 3 – mạch giao tiếp (chưa nối module):** đo tầng PWM out (TP1, TP2), bộ chia FG, bộ chia tay ga.
 5. **Giai đoạn 4 – cấp nguồn module, chưa nối động cơ:** LED module nháy 1 Hz, FG ở mức thấp, LCD READY; (tùy chọn) quan sát module báo lỗi khi có lệnh ga mà không có động cơ.
-6. **Giai đoạn 5 – nối động cơ, bánh xe không chạm đất, nguồn giới hạn dòng:** tăng ga từ từ; kiểm tra chiều quay; hiệu chuẩn bánh xe (`fg`) và bảng tốc độ; kiểm tra giới hạn tốc độ, phanh khi đang quay, lỗi dây ga.
+6. **Giai đoạn 5 – nối động cơ, bánh xe không chạm đất, nguồn giới hạn dòng:** khi PWM = 0, quay bánh xe bằng tay để kiểm tra tín hiệu Hall (TC-21); tăng ga từ từ; kiểm tra chiều quay; hiệu chuẩn bánh xe (`fg`) và bảng tốc độ; kiểm tra giới hạn tốc độ, phanh khi đang quay, lỗi dây ga.
 
 ### 4.2.5. Bảng kết quả kiểm thử
 
@@ -1131,6 +1162,7 @@ Kết quả của các ca kiểm thử phần mềm (TC-01 đến TC-03) đượ
 | TC-18 | Telemetry và console web | Quan sát trang web khi bánh xe quay; gửi `status` từ web | Số liệu cập nhật liên tục (≈ 10 lần/s); console trả kết quả | [TODO] |
 | TC-19 | Dòng tiêu thụ không tải | Đọc dòng trên bench supply ở các mức hệ số chu kỳ của Bảng 4.6 | Nhỏ hơn giới hạn 2 A | [TODO: bảng dòng theo hệ số chu kỳ] |
 | TC-20 | (Tùy chọn) Mã lỗi module | Giai đoạn 4: vặn ga khi chưa nối động cơ | LCD hiển thị lỗi MOD với mã đúng, PWM bị cắt | [TODO / không thực hiện] |
+| TC-21 | Tín hiệu cảm biến Hall | Module đã cấp nguồn, PWM = 0; quay bánh xe bằng tay; đo TP8 (H1, H2, H3) bằng oscilloscope khi quay và bằng VOM ở các vị trí dừng | Mỗi dây chuyển giữa ≈ 0 V và ≈ 5 V; đủ 6 mã hợp lệ theo thứ tự, không có 000/111; mỗi dây có 26 chu kỳ trong một vòng bánh xe | [TODO] |
 
 ## 4.3. Kết quả và thảo luận
 
@@ -1201,7 +1233,7 @@ Như vậy với cách ánh xạ hiện tại (chế độ SCALE, hệ số chu 
 
 ### 4.3.4. Các chức năng an toàn, giao diện và truyền thông
 
-[TODO: tóm tắt kết quả TC-07, TC-10 đến TC-13 và TC-16 đến TC-18 kèm ảnh A-08 đến A-18]
+[TODO: tóm tắt kết quả TC-07, TC-10 đến TC-13, TC-16 đến TC-18 và TC-21 kèm ảnh A-08 đến A-18 và A-22]
 
 Dựa trên lịch sử phát triển, các chức năng sau đã được sử dụng thực tế trên bàn thử: đặt tốc độ tối đa trên LCD và trên web, lưu cấu hình vào EEPROM (lỗi không lưu khi đặt từ web đã được sửa ở commit `0ded1b2`), hiệu chuẩn bánh xe bằng lệnh `fg` (commit `2b3f041`). Các ảnh dạng sóng cần chèn ở mục này:
 
@@ -1214,6 +1246,8 @@ Dựa trên lịch sử phát triển, các chức năng sau đã được sử 
 [INSERT IMAGE: ảnh thực tế A-16 và A-17 (xem HUONG_DAN_CHUP_ANH.md) — Hình 4.10. LCD thực tế: (a) trạng thái BRAKE khi bóp phanh; (b) màn hình đặt tốc độ tối đa sau khi lưu]
 
 [INSERT IMAGE: ảnh thực tế A-18 (xem HUONG_DAN_CHUP_ANH.md) — Hình 4.11. Trang web trên điện thoại: telemetry và đặt tốc độ tối đa]
+
+[INSERT IMAGE: ảnh thực tế A-22 (xem HUONG_DAN_CHUP_ANH.md) — Hình 4.12. Tín hiệu Hall H1 tại cổng Hall của module SNR8503M (TP8) khi quay bánh xe bằng tay]
 
 ### 4.3.5. Đánh giá mức độ đáp ứng yêu cầu
 
@@ -1239,7 +1273,7 @@ Dựa trên lịch sử phát triển, các chức năng sau đã được sử 
 
 ### 4.3.6. Thảo luận về Hệ thống B
 
-Hệ thống B chưa có kết quả vận hành. Từ kinh nghiệm của Hệ thống A, có thể rút ra một số điểm sẽ áp dụng khi tiếp tục gỡ lỗi: (1) cần xác định bảng chuyển mạch Hall – pha bằng thực nghiệm ở điện áp thấp; Hệ thống A cung cấp sẵn động cơ và bộ dây Hall đã biết là hoạt động tốt, nên có thể dùng để so sánh mã Hall và chiều quay; (2) cần đi theo từng giai đoạn với giới hạn dòng thấp để tránh hư hỏng MOSFET khi logic $\overline{SD}$/IN chưa đúng; (3) với oscilloscope một kênh, việc kiểm tra thời gian chết và thứ tự HO/LO phải đo lần lượt từng tín hiệu với cùng nguồn kích (trigger) là tín hiệu IN.
+Hệ thống B chưa có kết quả vận hành. Từ kinh nghiệm của Hệ thống A, có thể rút ra một số điểm sẽ áp dụng khi tiếp tục gỡ lỗi: (1) cần xác định bảng chuyển mạch Hall – pha bằng thực nghiệm ở điện áp thấp; Hệ thống A cung cấp sẵn động cơ và bộ dây Hall đã biết là hoạt động tốt, nên có thể dùng để so sánh mã Hall và chiều quay; (2) cần đi theo từng giai đoạn với giới hạn dòng thấp để tránh hư hỏng MOSFET khi logic $\overline{SD}$/IN chưa đúng; (3) với oscilloscope một kênh, việc kiểm tra thời gian chết và thứ tự HO/LO phải đo lần lượt từng tín hiệu với cùng nguồn kích (trigger) là tín hiệu IN; (4) có thể kiểm tra trước bộ dây Hall của động cơ trên Hệ thống A (TC-21): nếu bộ dây đạt, mã Hall sai đọc được trên Hệ thống B chỉ còn có thể do mạch giao tiếp hoặc firmware của Hệ thống B.
 
 ### 4.3.7. Hạn chế của phương pháp thử nghiệm
 
@@ -1255,23 +1289,24 @@ Hệ thống B chưa có kết quả vận hành. Từ kinh nghiệm của Hệ 
 
 Đồ án đã xây dựng một nguyên mẫu để khảo sát nguyên lý của bộ điều khiển xe đạp điện dùng động cơ BLDC, theo hướng đi từ đơn giản đến phức tạp với hai hệ thống. Các kết quả chính:
 
-1. **Cơ sở lý thuyết:** đã hệ thống hóa nguyên lý động cơ BLDC, điều khiển sáu bước theo cảm biến Hall và phương pháp không cảm biến dựa trên điểm qua không của BEMF, nguyên lý PWM, MOSFET, driver nửa cầu và mạch bootstrap, tín hiệu FG và tay ga, cùng các đặc điểm của STM32F407 và module SNR8503M.
-2. **Hệ thống A hoạt động trên bàn thử:** board STM32F407ZGT6 với firmware của đồ án điều khiển module SNR8503M qua testboard P11; bánh xe quay theo tay ga, tốc độ tối đa đặt được trong khoảng 10–26 km/h từ LCD hoặc trang web và được lưu vào EEPROM.
+1. **Cơ sở lý thuyết:** đã hệ thống hóa nguyên lý động cơ BLDC, cảm biến Hall (nguyên lý, cách bố trí, mã Hall và mạch giao tiếp) và điều khiển sáu bước theo cảm biến Hall, nguyên lý PWM, MOSFET, driver nửa cầu và mạch bootstrap, tín hiệu FG và tay ga, cùng các đặc điểm của STM32F407 và module SNR8503M.
+2. **Hệ thống A hoạt động trên bàn thử:** board STM32F407ZGT6 với firmware của đồ án điều khiển module SNR8503M (chuyển mạch sáu bước theo cảm biến Hall của động cơ) qua testboard P11; bánh xe quay theo tay ga, tốc độ tối đa đặt được trong khoảng 10–26 km/h từ LCD hoặc trang web và được lưu vào EEPROM.
 3. **Lớp điều khiển có các cơ chế an toàn:** kích hoạt đầu ra chỉ sau khi nhả ga, cắt PWM trong ngắt khi phanh, phát hiện lỗi dây ga và lỗi của module (giải mã mã lỗi trên chân FG), giám sát tác vụ và watchdog; mạch PWM out hai transistor được thiết kế để mặc định ở mức thấp khi vi điều khiển chưa điều khiển chân.
 4. **Đặc tính tốc độ – hệ số chu kỳ của hệ module + động cơ** được đo và đưa vào firmware dưới dạng bảng hiệu chuẩn: quan hệ gần tuyến tính ($R^2 \approx 0{,}999$), bánh xe bắt đầu quay ở khoảng 28–30 % hệ số chu kỳ và đạt 25,6 km/h ở 100 % khi không tải. Việc phát hiện và sửa mô hình tuyến tính ban đầu (cho giới hạn quá thấp) là một kết quả khảo sát có ý nghĩa thực tế.
 5. **Phần mềm có thể kiểm thử:** bản build Release không cảnh báo; 50 phép kiểm tra tự động và kiểm thử tương thích giao thức giữa STM32 và ESP8266 đều đạt.
-6. **Hệ thống B:** đã thiết kế và hàn hoàn chỉnh testboard ba nửa cầu IR2104 – IRFB4115 với nguồn logic, đo dòng và điều hòa tín hiệu vào; đã xây dựng kế hoạch đưa vào hoạt động theo giai đoạn và phác thảo firmware chuyển mạch.
+6. **Hệ thống B:** đã thiết kế và hàn hoàn chỉnh testboard ba nửa cầu IR2104 – IRFB4115 với nguồn logic, đo dòng và điều hòa tín hiệu vào (gồm ngõ vào cho cảm biến Hall loại cực thu hở hoặc đẩy – kéo); đã xây dựng kế hoạch đưa vào hoạt động theo giai đoạn và phác thảo firmware chuyển mạch theo Hall.
 
 ## 5.2. Những mặt còn hạn chế
 
 * **Hệ thống B chưa hoạt động:** khi cấp điện bánh xe chưa quay; chưa có firmware hoàn chỉnh trong kho mã và chưa xác định được nguyên nhân.
 * **Hệ thống A phụ thuộc module thương mại:** thuật toán chuyển mạch, điều chế công suất và bảo vệ quá dòng nằm trong module SNR8503M, đồ án chưa can thiệp được vào các phần này; module chạy vòng hở nên tốc độ phụ thuộc điện áp nguồn và tải.
+* **Hệ thống A chưa giám sát trực tiếp cảm biến Hall:** việc đọc Hall do module đảm nhận; chức năng trích tín hiệu Hall về STM32 đã có trong firmware nhưng đang tắt và chưa lắp mạch, nên lỗi cảm biến Hall (ví dụ đứt dây) không được STM32 phát hiện trực tiếp mà chỉ biểu hiện gián tiếp qua hoạt động của động cơ hoặc lỗi của module.
 * **Giới hạn tốc độ dựa trên hiệu chuẩn không tải:** bảng hiệu chuẩn đo ở một mức điện áp nguồn và không tải; governor chỉ giảm đầu ra khi vượt tốc độ chứ không điều chỉnh tốc độ theo giá trị đặt.
 * **Hành trình ga "chết":** với cách ánh xạ hiện tại, khoảng 23–40 % đầu hành trình tay ga (tùy giới hạn tốc độ) không làm bánh xe quay.
 * **Chưa đo điện áp pin và dòng điện:** các mạch và chức năng tương ứng đã được thiết kế nhưng đang tắt, nên chưa có bảo vệ thấp áp/quá áp/quá dòng ở phía STM32.
 * **Phạm vi thử nghiệm hẹp:** chỉ thử khi bánh xe không chạm đất, với nguồn 48 V / 2 A, oscilloscope một kênh; chưa thử khi có tải, chưa thử với pin thật, chưa thử trên đường.
 * **Tài liệu dự án chưa đồng bộ:** một số file trong `docs/` còn ghi tham số cũ (dải 10–35 km/h, 23 cặp cực, chu vi 1590 mm).
-* **Dải đặt tốc độ:** giới hạn trên 26 km/h lớn hơn mức 25 km/h thường được dùng để định nghĩa xe đạp điện trong các quy chuẩn (ví dụ QCVN 68:2013/BGTVT, EN 15194) [TODO: kiểm tra lại trích dẫn quy chuẩn áp dụng].
+* **Dải đặt tốc độ:** giới hạn trên 26 km/h lớn hơn mức 25 km/h thường được dùng để định nghĩa xe đạp điện trong các quy chuẩn (ví dụ QCVN 68:2013/BGTVT, EN 15194) [14] [TODO: kiểm tra lại trích dẫn quy chuẩn áp dụng].
 
 ## 5.3. Hướng phát triển
 
@@ -1283,17 +1318,18 @@ Các hướng phát triển dưới đây chỉ áp dụng cho hệ thống kh�
 2. **Điều khiển tốc độ vòng kín trên STM32:** dùng tốc độ đo từ FG làm phản hồi cho một bộ điều khiển PI, thay cho cặp "bảng hiệu chuẩn + governor", để giữ đúng tốc độ đặt khi tải và điện áp thay đổi.
 3. **Bật đo điện áp pin** (bộ chia 100 kΩ / 5,6 kΩ đã thiết kế) để bảo vệ thấp áp/quá áp và bù ảnh hưởng của điện áp tới bảng hiệu chuẩn (ví dụ chuẩn hóa hệ số chu kỳ theo $V_{DC}$). Trước khi bật cần đổi các ngưỡng trong `config.h` theo nguồn thực tế: giá trị mặc định ứng với pin 36 V (10S; thấp áp 31 V, quá áp 44 V), nên với nguồn 48 V đang dùng, lỗi quá áp sẽ được báo sau 0,5 s và đầu ra bị cắt.
 4. **Bật đo dòng** (cảm biến dòng ở chân PA4) để giới hạn dòng khởi động và phát hiện quá tải.
-5. **Giới hạn trên của tốc độ đặt** ở 25 km/h cho phù hợp quy chuẩn, nếu được xác nhận.
-6. **Mở rộng thử nghiệm:** thử có tải trên con lăn hoặc giá thử có phanh tải, thử với pin thật, đo tốc độ bằng thiết bị độc lập; chỉ sau đó mới xem xét thử trên đường với đầy đủ biện pháp an toàn.
-7. **Cải thiện độ tin cậy của tín hiệu phanh:** công tắc thường hở không phát hiện được đứt dây; có thể dùng công tắc thường đóng hoặc cảm biến có kiểm tra dây.
-8. Cập nhật tài liệu `docs/` cho thống nhất với mã nguồn; đóng hộp mạch và chuẩn hóa đầu nối.
+5. **Bật chức năng trích tín hiệu Hall:** lắp ba bộ chia 47 kΩ / 100 kΩ từ các dây H1–H3 tới P11-2, P11-4, P11-7 và bật `CFG_HALL_TAP_ENABLE`. Firmware đã có sẵn phần đọc mã Hall, cảnh báo mã 000/111 và tính tốc độ từ Hall; khi đó STM32 phát hiện được lỗi cảm biến Hall độc lập với module và có thể so sánh tốc độ tính từ Hall với tốc độ tính từ FG.
+6. **Giới hạn trên của tốc độ đặt** ở 25 km/h cho phù hợp quy chuẩn, nếu được xác nhận.
+7. **Mở rộng thử nghiệm:** thử có tải trên con lăn hoặc giá thử có phanh tải, thử với pin thật, đo tốc độ bằng thiết bị độc lập; chỉ sau đó mới xem xét thử trên đường với đầy đủ biện pháp an toàn.
+8. **Cải thiện độ tin cậy của tín hiệu phanh:** công tắc thường hở không phát hiện được đứt dây; có thể dùng công tắc thường đóng hoặc cảm biến có kiểm tra dây.
+9. Cập nhật tài liệu `docs/` cho thống nhất với mã nguồn; đóng hộp mạch và chuẩn hóa đầu nối.
 
 **Đối với Hệ thống B:**
 
 1. Hoàn thành việc đưa testboard vào hoạt động theo kế hoạch ở mục 3.5.3, bắt đầu từ kiểm tra nguồn logic, ngõ vào Hall và logic driver trước khi cấp nguồn công suất.
 2. Viết firmware chuyển mạch sáu bước theo Hall cho STM32F103 (TIM1 với sự kiện COM, TIM4 cho Hall), bảo vệ quá dòng dựa trên tín hiệu I_sense, sau đó chuyển lớp điều khiển của Hệ thống A sang.
 3. So sánh Hệ thống B với Hệ thống A trên cùng động cơ và cùng nguồn: đặc tính tốc độ – hệ số chu kỳ, dòng không tải, nhiệt độ MOSFET.
-4. Về lâu dài, khảo sát điều khiển **không cảm biến Hall** (mục 1.1.4) trên Hệ thống B. Testboard hiện tại không có mạch đo điện áp pha nên cần bổ sung phần cứng: mạch chia áp ba pha và điểm trung tính ảo (hoặc bộ so sánh) đưa về ADC/ngõ vào so sánh của vi điều khiển.
+4. **Dùng tín hiệu Hall làm phản hồi tốc độ và phát hiện kẹt rotor:** mã Hall đổi 6 lần trong mỗi chu kỳ điện (156 lần mỗi vòng bánh xe), trong khi tín hiệu FG mà Hệ thống A sử dụng chỉ có một xung mỗi chu kỳ điện, nên tốc độ được cập nhật thường xuyên hơn. Tín hiệu này có thể làm phản hồi cho bộ điều khiển tốc độ vòng kín; ngoài ra, nếu không có lần đổi mã nào trong khi đang cấp dòng thì đó là dấu hiệu kẹt rotor.
 
 ---
 
@@ -1301,30 +1337,28 @@ Các hướng phát triển dưới đây chỉ áp dụng cho hệ thống kh�
 
 [1] Snaner Technology Co., Ltd., *SNR8503M_6-80V_20A HALL BLDC MODULE – User Manual*, V1.0 (file `SNR8503M_6-80V_20A_HALL_BLDC_MODULE_UserManual_V1.0.pdf`).
 
-[2] Snaner Technology Co., Ltd., *SNR8503M Hall-less BLDC Debugging Manual*, V1.1 (file `SNR8503M_HALLLESS_BLDC_Debugging_manual_V1.1.pdf`).
+[2] *STM32F407ZGT6 Development Board – Schematic* (file `STM32F407ZGT6 Development Board.pdf`).
 
-[3] *STM32F407ZGT6 Development Board – Schematic* (file `STM32F407ZGT6 Development Board.pdf`).
+[3] STMicroelectronics, *RM0090 Reference manual: STM32F405/415, STM32F407/417, STM32F427/437 and STM32F429/439 advanced Arm-based 32-bit MCUs*; *STM32F405xx/STM32F407xx Datasheet (DS8626)*.
 
-[4] STMicroelectronics, *RM0090 Reference manual: STM32F405/415, STM32F407/417, STM32F427/437 and STM32F429/439 advanced Arm-based 32-bit MCUs*; *STM32F405xx/STM32F407xx Datasheet (DS8626)*.
+[4] STMicroelectronics, *STM32F103x8/STM32F103xB Datasheet (DS5319)*.
 
-[5] STMicroelectronics, *STM32F103x8/STM32F103xB Datasheet (DS5319)*.
+[5] Infineon Technologies (International Rectifier), *IR2104(S) Half-Bridge Driver – Datasheet*; International Rectifier, *AN-978: HV Floating MOS-Gate Driver ICs*.
 
-[6] Infineon Technologies (International Rectifier), *IR2104(S) Half-Bridge Driver – Datasheet*; International Rectifier, *AN-978: HV Floating MOS-Gate Driver ICs*.
+[6] Infineon Technologies (International Rectifier), *IRFB4115PbF HEXFET Power MOSFET – Datasheet*.
 
-[7] Infineon Technologies (International Rectifier), *IRFB4115PbF HEXFET Power MOSFET – Datasheet*.
+[7] Microchip Technology, *MCP601/1R/2/3/4 – 2.7V to 6.0V Single Supply CMOS Op Amps – Datasheet*; *AT24C512C – I²C-Compatible Serial EEPROM – Datasheet*.
 
-[8] Microchip Technology, *MCP601/1R/2/3/4 – 2.7V to 6.0V Single Supply CMOS Op Amps – Datasheet*; *AT24C512C – I²C-Compatible Serial EEPROM – Datasheet*.
+[8] P. Yedamale, *Brushless DC (BLDC) Motor Fundamentals*, Microchip Technology, Application Note AN885, 2003.
 
-[9] P. Yedamale, *Brushless DC (BLDC) Motor Fundamentals*, Microchip Technology, Application Note AN885, 2003.
+[9] R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press, 2010.
 
-[10] R. Krishnan, *Permanent Magnet Synchronous and Brushless DC Motor Drives*, CRC Press, 2010.
+[10] N. Mohan, T. M. Undeland, W. P. Robbins, *Power Electronics: Converters, Applications, and Design*, 3rd ed., Wiley, 2003.
 
-[11] N. Mohan, T. M. Undeland, W. P. Robbins, *Power Electronics: Converters, Applications, and Design*, 3rd ed., Wiley, 2003.
+[11] FreeRTOS, *The FreeRTOS Reference Manual* và tài liệu trực tuyến tại freertos.org.
 
-[12] FreeRTOS, *The FreeRTOS Reference Manual* và tài liệu trực tuyến tại freertos.org.
+[12] LVGL, *LVGL v9 Documentation*, docs.lvgl.io.
 
-[13] LVGL, *LVGL v9 Documentation*, docs.lvgl.io.
+[13] Espressif Systems, *ESP8266EX Datasheet*.
 
-[14] Espressif Systems, *ESP8266EX Datasheet*.
-
-[15] [TODO: quy chuẩn áp dụng về xe đạp điện, ví dụ QCVN 68:2013/BGTVT – Quy chuẩn kỹ thuật quốc gia về xe đạp điện; EN 15194 – Cycles: Electrically power assisted cycles (EPAC)]
+[14] [TODO: quy chuẩn áp dụng về xe đạp điện, ví dụ QCVN 68:2013/BGTVT – Quy chuẩn kỹ thuật quốc gia về xe đạp điện; EN 15194 – Cycles: Electrically power assisted cycles (EPAC)]

@@ -16,16 +16,16 @@ digraph setup {
     ph   [label=<<B>Phone / laptop</B><BR/><FONT POINT-SIZE="9">Wi-Fi AP EBIKE-SNR8503M</FONT>>, fillcolor="#ECFDF5", color="#15803D"];
 
     scope [shape=box, style="rounded,dashed", color="#7C3AED", fontcolor="#5B21B6",
-           label=<<B>Oscilloscope, 1 channel</B><BR/><FONT POINT-SIZE="9">probe one point at a time, ground clip on signal GND:<BR/>TP1 PC6 (3.3 V PWM), TP2 module pin 8 (0/5 V PWM),<BR/>TP3 module pin 9 FG (5 V), TP4 PC7 (3.4 V)</FONT>>];
+           label=<<B>Oscilloscope, 1 channel</B><BR/><FONT POINT-SIZE="9">probe one point at a time, ground clip on signal GND:<BR/>TP1 PC6 (3.3 V PWM), TP2 module pin 8 (0/5 V PWM),<BR/>TP3 module pin 9 FG (5 V), TP4 PC7 (3.4 V),<BR/>TP8 Hall H1/H2/H3 at the module Hall port (wheel turned by hand)</FONT>>];
     vom   [shape=box, style="rounded,dashed", color="#7C3AED", fontcolor="#5B21B6",
-           label=<<B>Multimeter (VOM)</B><BR/><FONT POINT-SIZE="9">bus voltage at the module, +5 V (P11-9),<BR/>throttle wire and PC3 voltage, average PWM<BR/>voltage, continuity / ground checks</FONT>>];
+           label=<<B>Multimeter (VOM)</B><BR/><FONT POINT-SIZE="9">bus voltage at the module, +5 V (P11-9),<BR/>throttle wire and PC3 voltage, average PWM<BR/>voltage, Hall levels (TP8), continuity / ground checks</FONT>>];
 
     psu -> snr [label="VCC / GND", color="#B91C1C", penwidth=1.6];
     dc12 -> dev [color="#B91C1C"];
     dev -> tb [label="P11"];
     tb -> snr [label="VSP/PWM, FG, GND"];
     snr -> mot [label="U, V, W", color="#C2410C", penwidth=2];
-    mot -> snr [label="Hall", style=dashed];
+    mot -> snr [label="Hall H1-H3 (TP8)", style=dashed];
     pc -> dev [dir=both, label="RS232"];
     ph -> dev [dir=both, label="Wi-Fi"];
     scope -> tb [style=dotted, color="#7C3AED", arrowhead=none];

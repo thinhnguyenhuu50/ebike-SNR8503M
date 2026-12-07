@@ -13,7 +13,7 @@
 
 Chia báo cáo thành các chương/mục logic, có thể chia thêm mục con khi cần. Báo cáo chỉ cần trả lời các chương sau:
 
-1. Cơ sở lý thuyết và Công nghệ: (động cơ BLDC không cảm biến Hall, nguyên lý điều chế PWM, MOSFET và driver cầu H/nửa cầu, giao thức FG và tín hiệu throttle, vi điều khiển STM32F407, module SNR8503M)  
+1. Cơ sở lý thuyết và Công nghệ: (động cơ BLDC, nguyên lý điều chế PWM, MOSFET và driver cầu H/nửa cầu, giao thức FG và tín hiệu throttle, vi điều khiển STM32F407, module SNR8503M)  
 2. Phân tích và thiết kế hệ thống:
    Nội dung tối thiểu cần có trong chương này:
    * Lý do thiết kế hai hệ thống: giải thích mục tiêu khảo sát từ cơ bản đến phức tạp — từ việc chỉ gửi PWM đơn giản (Hệ thống A) đến việc thực sự điều khiển driver và MOSFET (Hệ thống B).  
@@ -48,4 +48,4 @@ Chia báo cáo thành các chương/mục logic, có thể chia thêm mục con 
 * Có chỗ đánh dấu placeholder \[INSERT IMAGE: ...\] tham chiếu tới thư mục images/ hoặc file hướng dẫn chụp ảnh.  
 * Giữ văn phong học thuật, không khẳng định quá mức.  
 * Nếu thiếu thông tin cụ thể (thông số firmware, kết quả đo), để placeholder dạng \[TODO: ...\] thay vì tự bịa số liệu.
-* Tôi dự định sẽ dùng file DoAnTotNghiep.md để viết báo cáo LaTeX trong một folder khác.
+* Tôi dự định sẽ dùng file BaoCao\_DoAnTotNghiep.md để viết báo cáo LaTeX trong một folder khác.

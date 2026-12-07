@@ -52,6 +52,7 @@ File này liệt kê các ảnh thực tế cần chụp để chèn vào `BaoCa
 | A-19 | **Ảnh chụp màn hình terminal RS232**: nhật ký khởi động (`EXTSRAM self-test: PASS`, nguyên nhân reset, cấu hình đọc từ EEPROM) và kết quả lệnh `status`, `tasks` | Các dòng nhật ký đọc được | Chụp màn hình máy tính (không chụp bằng điện thoại) | Mục 4.1.2 – **Hình 4.3** |
 | A-20 | *(Tùy chọn)* **LCD hiển thị lỗi của module** ở giai đoạn 4 (module đã cấp nguồn, **chưa nối động cơ**), sau khi vặn ga | Dòng lỗi MOD và mã lỗi; LED module nháy theo mã | Chỉ làm khi động cơ chưa nối; không cố tạo lỗi kẹt rotor bằng cách giữ bánh xe | Minh chứng **TC-20** (mục 4.2.5) |
 | A-21 | *(Tùy chọn)* **Oscilloscope tại TP2 khi bóp phanh** trong lúc bánh xe quay | PWM tắt ngay tại thời điểm bóp phanh, giữ mức thấp khi phanh còn bóp | Chế độ Roll, 50–100 ms/div | Minh chứng **TC-12** (có thể ghép với Hình 4.9) |
+| A-22 | **Oscilloscope tại TP8: tín hiệu Hall H1 (hoặc H2, H3) tại cổng Hall của SNR8503M** khi quay bánh xe bằng tay | Xung 0/≈ 5 V; ghi lại số chu kỳ khi quay đúng một vòng bánh xe (mong đợi 26). Có thể chụp thêm VOM đo từng dây ở các vị trí dừng để ghi thứ tự 6 mã Hall | 2 V/div; chế độ Roll hoặc 50–200 ms/div; kẹp đất vào chân 12 (GND Hall). Module đã cấp nguồn nhưng LCD phải hiển thị PWM 0 % trước khi quay bánh bằng tay | Mục 4.3.4 – **Hình 4.12**; số liệu cho **TC-21** |
 
 ## 3. Ảnh của Hệ thống B (đang phát triển)
 
@@ -90,6 +91,7 @@ Các ảnh này chỉ minh họa phần cứng đã hoàn thành và các phép 
 | A-19 | ☐ | | |
 | A-20 | ☐ | | |
 | A-21 | ☐ | | |
+| A-22 | ☐ | | |
 | B-01 | ☐ | | |
 | B-02 | ☐ | | |
 | B-03 | ☐ | | |
