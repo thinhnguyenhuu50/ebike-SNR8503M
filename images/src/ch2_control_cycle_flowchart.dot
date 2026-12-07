@@ -1,0 +1,61 @@
+// One cycle of the Control task (App/Control/control.c), period 10 ms.
+digraph cycle {
+    graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", rankdir=TB, pad="0.3",
+           nodesep="0.45", ranksep="0.32", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#F8FAFC",
+           color="#475569", penwidth=1.2, margin="0.16,0.07", width=3.4];
+    edge  [fontname="DejaVu Sans", fontsize=9.5, color="#334155", arrowsize=0.7];
+
+    start [shape=oval, label="Control task start\n(state = INIT)", fillcolor="#E2E8F0", width=2.2];
+    conA1 [shape=circle, label="A", width=0.4, fixedsize=true, fillcolor="#E2E8F0"];
+    conA2 [shape=circle, label="A", width=0.4, fixedsize=true, fillcolor="#E2E8F0"];
+    wait  [label="Wait for the next 10 ms tick (osDelayUntil)\nkick the supervisor heartbeat"];
+    inp   [label=<<B>Read inputs</B><BR/><FONT POINT-SIZE="9.5">ADC snapshot (pot, external throttle, VREFINT),<BR/>FG speed + SNR8503M fault code, brake (debounced)</FONT>>];
+    srcq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="throttle source\nchanged?", width=2.0, height=0.9];
+    srcd  [label="disarm, restart\nzero timer", width=1.6, fillcolor="#FEF3C7"];
+    dem   [label=<<B>Demand</B> from the active source<BR/><FONT POINT-SIZE="9.5">0 if the ADC is not OK or the external throttle is out of range;<BR/>deadband 3 % removed and the rest rescaled to 0-100 %</FONT>>];
+    flt   [label=<<B>Evaluate faults</B><BR/><FONT POINT-SIZE="9.5">THR, MOD (FG code), ADC, LINK, UV/OV/OC if sensed</FONT>>];
+    cutq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="brake or\ncutting fault?", width=2.0, height=0.9];
+    disarm[label="disarm", width=1.2, fillcolor="#FEE2E2"];
+    armq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="demand = 0 for\n200 ms, no brake,\nno fault?", width=2.3, height=1.1];
+    arm   [label="arm", width=1.2, fillcolor="#DCFCE7"];
+    lim   [label=<<B>Speed limit</B><BR/><FONT POINT-SIZE="9.5">cap = duty for the max speed (calibration table)<BR/>target = demand × cap; governor lowers it if FG speed &gt; limit</FONT>>];
+    mayq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="armed, settled,\nno brake, no fault?", width=2.3, height=1.0];
+    zero  [label="target = 0", width=1.4];
+    ramp  [label=<<B>Ramp</B> output toward target<BR/><FONT POINT-SIZE="9.5">+50 %/s up, -250 %/s down; brake / fault / INIT: output = 0 at once</FONT>>];
+    duty  [label=<<B>Duty</B> = 0 if output &lt; 0.5 %, else 10 % + 0.9 × output>];
+    pinq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="drive allowed and\nbrake pin still high?", width=2.4, height=1.0];
+    pwm   [label="write duty to TIM3_CH1\n(PC6, 5 kHz)", fillcolor="#DBEAFE", color="#1D4ED8", width=2.4];
+    off   [label="duty 0, or PWM forced\nlow on brake / fault", fillcolor="#FEE2E2", color="#B91C1C", width=2.4];
+    tel   [label="Derive state (INIT, BRAKE, FAULT, ARMING, DRIVE, READY)\npublish the telemetry snapshot (LCD, web, RS232)"];
+
+    start -> wait -> inp -> srcq;
+    conA1 -> wait;
+    srcq -> srcd [label=" yes"];
+    srcq -> dem  [label=" no"];
+    srcd -> dem;
+    dem -> flt -> cutq;
+    cutq -> disarm [label=" yes"];
+    cutq -> armq   [label=" no"];
+    disarm -> lim;
+    armq -> arm [label=" yes"];
+    armq -> lim [label=" no"];
+    arm -> lim;
+    lim -> mayq;
+    mayq -> zero [label=" no"];
+    mayq -> ramp [label=" yes"];
+    zero -> ramp;
+    ramp -> duty -> pinq;
+    pinq -> pwm [label=" yes"];
+    pinq -> off [label=" no"];
+    pwm -> tel;
+    off -> tel;
+    tel -> conA2 [label="  next cycle (10 ms)"];
+    { rank=same; start; conA1; }
+
+    { rank=same; srcq; srcd; }
+    { rank=same; cutq; disarm; }
+    { rank=same; armq; arm; }
+    { rank=same; mayq; zero; }
+    { rank=same; pwm; off; }
+}

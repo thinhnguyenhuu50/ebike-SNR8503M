@@ -1,0 +1,44 @@
+// FG edge interrupt (App/Motor/motor_sense.c): speed period and SNR8503M fault-blink decoding.
+digraph fgisr {
+    graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", rankdir=TB, pad="0.3",
+           nodesep="0.4", ranksep="0.32", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#F8FAFC",
+           color="#475569", penwidth=1.2, margin="0.14,0.06"];
+    edge  [fontname="DejaVu Sans", fontsize=9, color="#334155", arrowsize=0.7];
+
+    isr   [shape=oval, label="FG edge interrupt (EXTI7)", fillcolor="#E2E8F0"];
+    w     [label="w = now - last edge  (µs, TIM5)\nlast edge = now; edges this cycle + 1"];
+    edgeq [shape=diamond, style="filled", fillcolor="#FEF9C3", label="rising edge?\n(a LOW phase\nof length w ended)", width=2.2, height=1.2];
+    per   [label="period = now - last rising edge\n(speed: rpm = 60e6 / (period × 26))"];
+    lowq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="120 ms <= w\n<= 300 ms?", width=1.9, height=0.9];
+    inc   [label="pulses + 1\n(fault blink)", fillcolor="#FEF3C7"];
+    rst1  [label="ordinary speed pulse:\npulses = 0, candidate count = 0"];
+    gapq  [shape=diamond, style="filled", fillcolor="#FEF9C3", label="w >= 1.5 s and\npulses > 0?", width=2.0, height=0.95];
+    grp   [label="group of N = pulses ended:\nsame N as candidate? count + 1\nelse candidate = N, count = 1;\npulses = 0", fillcolor="#FEF3C7"];
+    confq [shape=diamond, style="filled", fillcolor="#FEF9C3", label="count >= 2?", width=1.6, height=0.8];
+    code  [label="fault code = N confirmed\n(FLT_MODULE, output cut)", fillcolor="#FEE2E2", color="#B91C1C"];
+    longq [shape=diamond, style="filled", fillcolor="#FEF9C3", label="w > 800 ms?", width=1.6, height=0.8];
+    rst2  [label="pulses = 0\ncandidate count = 0"];
+    done  [shape=oval, label="return", fillcolor="#E2E8F0"];
+    task  [shape=note, fillcolor="#F8FAFC", color="#94A3B8", fontsize=9.5,
+           label="Control task (every 10 ms): copies this state atomically;\lcode cleared if no group for 9 s; more than 100 edges per cycle\lmasks the line for 100 ms (noise guard); speed reported 0\lafter 1.5 s without an edge.\l"];
+
+    isr -> w -> edgeq;
+    edgeq -> per [label=" yes"];
+    per -> lowq;
+    lowq -> inc  [label=" yes"];
+    lowq -> rst1 [label=" no"];
+    edgeq -> gapq [label=" no (falling edge:\n a HIGH phase ended)"];
+    gapq -> grp [label=" yes"];
+    grp -> confq;
+    confq -> code [label=" yes"];
+    gapq -> longq [label=" no"];
+    longq -> rst2 [label=" yes"];
+    inc -> done; rst1 -> done; code -> done; rst2 -> done;
+    confq -> done [label=" no"];
+    longq -> done [label=" no"];
+    done -> task [style=invis];
+
+    { rank=same; per; gapq; }
+    { rank=same; lowq; grp; }
+}

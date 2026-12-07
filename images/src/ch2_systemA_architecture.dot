@@ -1,0 +1,74 @@
+// System A: overall hardware architecture
+digraph systemA {
+    graph [fontname="DejaVu Sans", fontsize=13, bgcolor="white", rankdir=TB,
+           pad="0.3", nodesep="0.35", ranksep="0.45", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled",
+           fillcolor="#F8FAFC", color="#475569", penwidth=1.2, margin="0.15,0.07"];
+    edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", arrowsize=0.7];
+
+    // ---------------- column 0: external user equipment ----------------
+    phone [label="Phone / laptop\nweb browser", fillcolor="#ECFDF5", color="#15803D"];
+    pc    [label="PC terminal\n(USB-RS232, 115200 8N1)", fillcolor="#ECFDF5", color="#15803D"];
+    brk   [label="Brake switch / test jumper\n(optional, closes to GND)", fillcolor="#ECFDF5", color="#15803D"];
+
+    // ---------------- column 1: development board ----------------
+    subgraph cluster_dev {
+        label=<<B>STM32F407ZGT6 development board</B>>; labeljust=l; style="rounded,filled"; fillcolor="#EFF6FF"; color="#1D4ED8";
+        esp  [label="ESP-12E (ESP8266)\nWi-Fi AP + web server"];
+        rs   [label="MAX232 + DB9\nRS232 log / console"];
+        p10  [label="Header P10\nP10-2 = PD2 (brake, EXTI2)", style="filled", fillcolor="#E2E8F0"];
+        mcu  [label=<<B>STM32F407ZGT6</B><BR/><FONT POINT-SIZE="10">168 MHz Cortex-M4F, FreeRTOS<BR/>100 Hz control loop, safety,<BR/>speed limit, telemetry</FONT>>,
+              fillcolor="#BFDBFE", color="#1D4ED8", penwidth=1.6];
+        pot  [label="Potentiometer VR1\n(default throttle source)"];
+        lcd  [label="LCD 240x320 + touch\n(ILI9341 / XPT2046)"];
+        eep  [label="AT24C512 EEPROM\n(max-speed setting)"];
+        p11  [label=<<B>Header P11</B> (2x5)<BR/><FONT POINT-SIZE="10">P11-6 PC6 PWM, P11-8 PC7 FG,<BR/>P11-5 PC3 EXT_THR, P11-9 +5 V, P11-10 GND</FONT>>, style="filled", fillcolor="#E2E8F0"];
+    }
+
+    // ---------------- column 2: small testboard ----------------
+    subgraph cluster_tb {
+        label=<<B>Small testboard plugged into P11</B>>; labeljust=r; labelloc=b; style="rounded,filled"; fillcolor="#F0FDF4"; color="#15803D";
+        lvl  [label=<<B>PWM out</B><BR/><FONT POINT-SIZE="10">2 x 2N3904, 3.3 V to 5 V,<BR/>non-inverting, fail-safe low</FONT>>];
+        fgd  [label=<<B>FG speed / fault in</B><BR/><FONT POINT-SIZE="10">47 k&#937; series + 100 k&#937; to GND</FONT>>];
+        thd  [label=<<B>External throttle in</B><BR/><FONT POINT-SIZE="10">10 k&#937; / 15 k&#937; divider + 100 nF</FONT>>];
+    }
+
+    // ---------------- column 3/4: power stage ----------------
+    subgraph cluster_pwr {
+        label=<<B>Power stage (wheel off the ground)</B>>; labeljust=l; style="rounded,filled"; fillcolor="#FFF7ED"; color="#C2410C";
+        snr  [label=<<B>SNR8503M module</B><BR/><FONT POINT-SIZE="10">6-80 V / 20 A Hall BLDC driver<BR/>factory default configuration</FONT>>, fillcolor="#FED7AA", color="#C2410C", penwidth=1.6];
+        psu  [label="DC bench supply\n48 V / 2 A, current limited", fillcolor="#FEE2E2", color="#B91C1C"];
+        mot  [label=<<B>BLDC hub motor</B><BR/><FONT POINT-SIZE="10">Hall sensors H1-H3<BR/>26 pole pairs, tyre 14 x 2.50</FONT>>, fillcolor="#FFEDD5"];
+    }
+    thr [label="E-bike Hall throttle\n(3-wire, 0.8-4.2 V,\nsupplied from P11-9 +5 V)", fillcolor="#ECFDF5", color="#15803D"];
+
+    // ---------------- edges ----------------
+    phone -> esp [label="Wi-Fi (HTTP + SSE)", dir=both];
+    pc    -> rs  [label="RS232", dir=both];
+    brk   -> p10 [label="active low"];
+
+    esp -> mcu [dir=both, label="USART2\n$TEL / $CMD"];
+    rs  -> mcu [dir=both, label="USART1"];
+    p10 -> mcu [label="EXTI2"];
+    pot -> mcu [label="ADC1_IN11"];
+    mcu -> lcd [dir=both, label="FSMC / SPI"];
+    mcu -> eep [dir=both, label="I2C1"];
+    mcu -> p11 [dir=both, label="TIM3_CH1, EXTI7,\nADC1_IN13"];
+
+    p11 -> lvl [label="PC6: 3.3 V PWM 5 kHz"];
+    fgd -> p11 [label="PC7: 0-3.4 V"];
+    thd -> p11 [label="PC3: 0.48-2.52 V"];
+
+    lvl -> snr [label="pin 8 VSP/PWM\n0/5 V, duty 10-100 %"];
+    snr -> fgd [label="pin 9 FG (0/5 V)"];
+    thr -> thd [label="signal (green)"];
+    psu -> snr [label="VCC / GND", color="#B91C1C", penwidth=1.6];
+    snr -> mot [label="U, V, W", color="#C2410C", penwidth=2.2];
+    mot -> snr [label="H1, H2, H3 (5-wire Hall)", style=dashed];
+
+    { rank=same; phone; pc; brk; }
+    { rank=same; esp; rs; p10; pot; }
+    { rank=same; lvl; fgd; thd; }
+    { rank=same; snr; psu; }
+    { rank=same; thr; lvl; }
+}

@@ -1,0 +1,36 @@
+// Bench test setup of System A: instruments and measurement points (wheel off the ground).
+digraph setup {
+    graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", rankdir=LR, pad="0.3",
+           nodesep="0.35", ranksep="0.6", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#F8FAFC",
+           color="#475569", penwidth=1.2, margin="0.14,0.07"];
+    edge  [fontname="DejaVu Sans", fontsize=9, color="#334155", arrowsize=0.7];
+
+    psu  [label=<<B>DC bench supply</B><BR/><FONT POINT-SIZE="9">48 V, current limit ≤ 2 A</FONT>>, fillcolor="#FEE2E2", color="#B91C1C"];
+    dc12 [label=<<B>12 V supply</B><BR/><FONT POINT-SIZE="9">for the STM32 board<BR/>[TODO: source]</FONT>>, fillcolor="#FEE2E2", color="#B91C1C"];
+    dev  [label=<<B>STM32F407 board</B><BR/><FONT POINT-SIZE="9">firmware of this project,<BR/>LCD, ESP8266, RS232</FONT>>, fillcolor="#BFDBFE", color="#1D4ED8"];
+    tb   [label=<<B>P11 testboard</B><BR/><FONT POINT-SIZE="9">2 x 2N3904, FG and<BR/>throttle dividers</FONT>>, fillcolor="#ECFDF5", color="#15803D"];
+    snr  [label=<<B>SNR8503M</B><BR/><FONT POINT-SIZE="9">factory defaults</FONT>>, fillcolor="#FED7AA", color="#C2410C"];
+    mot  [label=<<B>Hub motor</B><BR/><FONT POINT-SIZE="9">wheel lifted, free to spin,<BR/>nothing near the spokes</FONT>>, fillcolor="#FFEDD5", color="#C2410C"];
+    pc   [label=<<B>PC</B><BR/><FONT POINT-SIZE="9">USB-RS232, 115200 8N1</FONT>>, fillcolor="#ECFDF5", color="#15803D"];
+    ph   [label=<<B>Phone / laptop</B><BR/><FONT POINT-SIZE="9">Wi-Fi AP EBIKE-SNR8503M</FONT>>, fillcolor="#ECFDF5", color="#15803D"];
+
+    scope [shape=box, style="rounded,dashed", color="#7C3AED", fontcolor="#5B21B6",
+           label=<<B>Oscilloscope, 1 channel</B><BR/><FONT POINT-SIZE="9">probe one point at a time, ground clip on signal GND:<BR/>TP1 PC6 (3.3 V PWM), TP2 module pin 8 (0/5 V PWM),<BR/>TP3 module pin 9 FG (5 V), TP4 PC7 (3.4 V)</FONT>>];
+    vom   [shape=box, style="rounded,dashed", color="#7C3AED", fontcolor="#5B21B6",
+           label=<<B>Multimeter (VOM)</B><BR/><FONT POINT-SIZE="9">bus voltage at the module, +5 V (P11-9),<BR/>throttle wire and PC3 voltage, average PWM<BR/>voltage, continuity / ground checks</FONT>>];
+
+    psu -> snr [label="VCC / GND", color="#B91C1C", penwidth=1.6];
+    dc12 -> dev [color="#B91C1C"];
+    dev -> tb [label="P11"];
+    tb -> snr [label="VSP/PWM, FG, GND"];
+    snr -> mot [label="U, V, W", color="#C2410C", penwidth=2];
+    mot -> snr [label="Hall", style=dashed];
+    pc -> dev [dir=both, label="RS232"];
+    ph -> dev [dir=both, label="Wi-Fi"];
+    scope -> tb [style=dotted, color="#7C3AED", arrowhead=none];
+    vom -> snr [style=dotted, color="#7C3AED", arrowhead=none];
+
+    { rank=same; psu; dc12; pc; ph; }
+    { rank=same; scope; vom; }
+}

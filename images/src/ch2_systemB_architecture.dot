@@ -1,0 +1,75 @@
+// System B: custom testboard with three single half-bridge gate drivers
+// (derived from Schematic_testboard.pdf, main.SchDoc, dated 12/04/2026)
+digraph systemB {
+    graph [fontname="DejaVu Sans", fontsize=13, bgcolor="white", rankdir=TB,
+           pad="0.3", nodesep="0.35", ranksep="0.5", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled",
+           fillcolor="#F8FAFC", color="#475569", penwidth=1.2, margin="0.15,0.07"];
+    edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", arrowsize=0.7];
+
+    // ---------------- row 0: input conditioning ----------------
+    subgraph cluster_in {
+        label=<<B>Input conditioning (to 3.3 V logic)</B>>; labeljust=l; style="rounded,filled"; fillcolor="#F0FDF4"; color="#15803D";
+        hall  [label=<<B>Hall sensors</B> (P6 or P12, from motor)<BR/><FONT POINT-SIZE="10">open-collector: 4.7 k&#937; pull-up to 3.3 V, 1 k&#937; + 4.7 nF<BR/>push-pull 5 V: 12 k&#937; / 20 k&#937; + 4.7 nF</FONT>>];
+        thr   [label=<<B>Throttle</B> (P9)<BR/><FONT POINT-SIZE="10">100 k&#937; pull-down,<BR/>12 k&#937; / 20 k&#937; + 100 nF</FONT>>];
+        brk   [label=<<B>Brake</B> (P10)<BR/><FONT POINT-SIZE="10">10 k&#937; pull-up,<BR/>1 k&#937; + 100 nF</FONT>>];
+        spd   [label=<<B>Speed selection</B> (P5)<BR/><FONT POINT-SIZE="10">SP1 / SP3: 10 k&#937; pull-ups,<BR/>1 k&#937; + 100 nF</FONT>>];
+        { rank=same; hall -> thr -> brk -> spd [style=invis]; }
+    }
+
+    // ---------------- row 1: MCU + logic supply ----------------
+    mcu [label=<<B>STM32F103C8T6 (Blue Pill module)</B><BR/><FONT POINT-SIZE="10">PB6/PB7/PB8 = HA/HB/HC (TIM4_CH1-3) &#160; PA4 = THR (ADC) &#160; PA5 = BRK<BR/>PB10/PB11 = SP1/SP3 &#160; PB0 = I_sense (ADC) &#160; PB1 = LED1 &#160; SWD on P3<BR/>PA8/PA9/PA10 = U_IN/V_IN/W_IN (TIM1_CH1-3)<BR/>PB13/PB14/PB15 = U_SD/V_SD/W_SD (TIM1_CH1N-3N)</FONT>>,
+         fillcolor="#FED7AA", color="#C2410C", penwidth=1.6];
+    logic [label=<<B>Logic supply</B> (key switch P2)<BR/><FONT POINT-SIZE="10">F1 1 A, SS210 reverse protection, 2 x SMBJ36A<BR/>XL7015 &#8594; 12 V &#8594; XL1509-5.0 &#8594; 5 V &#8594; AMS1117 &#8594; 3.3 V<BR/>(built with three buck modules)</FONT>>, fillcolor="#FEE2E2", color="#B91C1C"];
+
+    // ---------------- rows 2-3: gate drivers + half-bridges ----------------
+    subgraph cluster_bridge {
+        label=<<B>Motor driver: three identical half-bridges</B>>; labeljust=l; style="rounded,filled"; fillcolor="#FFF7ED"; color="#C2410C";
+        drvU [label=<<B>IR2104 (U5)</B><BR/><FONT POINT-SIZE="10">IN, SD via 470 &#937;; SD 100 k&#937; pull-down<BR/>bootstrap 4.7 &#937; + UF4007,<BR/>2.2 &#181;F + 10 &#181;F</FONT>>];
+        drvV [label=<<B>IR2104 (U6)</B><BR/><FONT POINT-SIZE="10">same circuit</FONT>>];
+        drvW [label=<<B>IR2104 (U8)</B><BR/><FONT POINT-SIZE="10">same circuit</FONT>>];
+        hbU  [label=<<B>Q1 / Q2 IRFB4115</B><BR/><FONT POINT-SIZE="10">10 &#937; gate + SS14 turn-off diode,<BR/>10 k&#937; gate-source; phase U (P7)</FONT>>];
+        hbV  [label=<<B>Q3 / Q4 IRFB4115</B><BR/><FONT POINT-SIZE="10">phase V (P8)</FONT>>];
+        hbW  [label=<<B>Q5 / Q6 IRFB4115</B><BR/><FONT POINT-SIZE="10">phase W (P11)</FONT>>];
+        { rank=same; drvU -> drvV -> drvW [style=invis]; }
+        { rank=same; hbU -> hbV -> hbW [style=invis]; }
+    }
+    bat [label=<<B>Battery / bench supply 48-60 V</B> (P1, P4)<BR/><FONT POINT-SIZE="10">F2 25 A 80 VDC slow-blow &#8594; VBAT_POWER<BR/>3 x 220 &#181;F / 100 V bulk,<BR/>100 nF + 1 &#181;F / 100 V per leg</FONT>>, fillcolor="#FEE2E2", color="#B91C1C"];
+
+    // ---------------- row 4: motor + current sense ----------------
+    mot [label=<<B>BLDC hub motor</B><BR/><FONT POINT-SIZE="10">phases U, V, W + 5-wire Hall</FONT>>, fillcolor="#FFEDD5"];
+    subgraph cluster_isense {
+        label=<<B>Current sense</B>>; labeljust=l; style="rounded,filled"; fillcolor="#F5F3FF"; color="#6D28D9";
+        shunt [label=<<B>Low-side shunt</B><BR/><FONT POINT-SIZE="10">2 x 5 m&#937; in parallel = 2.5 m&#937;</FONT>>];
+        amp   [label=<<B>MCP601 differential amplifier</B><BR/><FONT POINT-SIZE="10">gain 47 (1 k&#937; / 47 k&#937;)<BR/>RC 1 k&#937; / 220 nF &#8594; I_sense</FONT>>];
+        shunt -> amp;
+    }
+    star [label="Star ground NT1\nGND - POWER_GND", style="filled", fillcolor="#F1F5F9"];
+
+    // ---------------- edges ----------------
+    hall -> mcu [label="HA, HB, HC"];
+    thr  -> mcu [label="THR"];
+    brk  -> mcu [label="BRK"];
+    spd  -> mcu [label="SP1, SP3"];
+
+    mcu -> drvU [label="U_IN, U_SD"];
+    mcu -> drvV [label="V_IN, V_SD"];
+    mcu -> drvW [label="W_IN, W_SD"];
+    drvU -> hbU [label="HO, LO"];
+    drvV -> hbV [label="HO, LO"];
+    drvW -> hbW [label="HO, LO"];
+    hbU -> mot [color="#C2410C", penwidth=2.2, label="U"];
+    hbV -> mot [color="#C2410C", penwidth=2.2, label="V"];
+    hbW -> mot [color="#C2410C", penwidth=2.2, label="W"];
+    hbW -> shunt [label="low-side sources\n(all three legs)", style=dashed];
+    amp -> mcu [label="I_sense (PB0)", style=dashed, constraint=false];
+
+    logic -> mcu [label="5 V, 3.3 V", color="#B91C1C"];
+    logic -> drvW [label="12 V (VCC, bootstrap)", color="#B91C1C"];
+    bat -> hbW [label="VBAT_POWER", color="#B91C1C", penwidth=1.8];
+    bat -> logic [label="VBAT_LOGIC", color="#B91C1C", style=dashed, constraint=false];
+    shunt -> star [label="POWER_GND", style=dashed, arrowhead=none];
+
+    { rank=same; mcu -> logic -> bat [style=invis]; }
+    { rank=same; mot; shunt; }
+}

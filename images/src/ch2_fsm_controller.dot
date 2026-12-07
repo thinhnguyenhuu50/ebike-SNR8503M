@@ -1,0 +1,56 @@
+// Finite state machine of the control task (App/Control/control.c).
+// The state is re-derived every 10 ms from the inputs with the priority
+// INIT > BRAKE > FAULT > ARMING > DRIVE/READY (state names as in app_types.c).
+digraph fsm {
+    graph [fontname="DejaVu Sans", fontsize=12, bgcolor="white", rankdir=TB, compound=true,
+           pad="0.3", nodesep="0.7", ranksep="0.9", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled",
+           penwidth=1.5, margin="0.2,0.1"];
+    edge  [fontname="DejaVu Sans", fontsize=10, color="#334155", arrowsize=0.8];
+
+    start [shape=circle, label="", width=0.25, style=filled, fillcolor="#0F172A", color="#0F172A"];
+    init  [label=<<B>INIT</B><BR/><FONT POINT-SIZE="10">first 100 ms after reset:<BR/>inputs settling, PWM forced low</FONT>>,
+           fillcolor="#F1F5F9", color="#64748B"];
+
+    subgraph cluster_op {
+        label=<<B>Normal operation</B>  (brake released, no cutting fault)>; labeljust=l;
+        style="rounded,dashed"; color="#475569"; fontsize=11; margin=14;
+        arm   [label=<<B>ARMING</B><BR/><FONT POINT-SIZE="10">output disarmed, PWM = 0<BR/>entered after boot, brake, fault<BR/>or a throttle-source change</FONT>>,
+               fillcolor="#FEF3C7", color="#B45309"];
+        ready [label=<<B>READY</B><BR/><FONT POINT-SIZE="10">armed, duty = 0 %</FONT>>, fillcolor="#DBEAFE", color="#1D4ED8"];
+        drive [label=<<B>DRIVE</B><BR/><FONT POINT-SIZE="10">armed, duty 10-100 %<BR/>speed cap + governor + ramp</FONT>>,
+               fillcolor="#DCFCE7", color="#15803D"];
+        { rank=same; arm; ready; drive; }
+    }
+
+    subgraph cluster_prot {
+        label=<<B>Protective states</B>  (PWM pin forced low, ramp bypassed)>; labeljust=r; labelloc=b;
+        style="rounded,dashed"; color="#991B1B"; fontsize=11; margin=14;
+        brake [label=<<B>BRAKE</B><BR/><FONT POINT-SIZE="10">brake input PD2 low<BR/>(PWM cut inside the EXTI2 interrupt)</FONT>>,
+               fillcolor="#FFEDD5", color="#C2410C"];
+        fault [label=<<B>FAULT</B><BR/><FONT POINT-SIZE="10">cutting fault active:<BR/>THR, MOD, ADC, LINK, UV/OV/OC*</FONT>>,
+               fillcolor="#FEE2E2", color="#B91C1C"];
+        { rank=same; brake; fault; }
+    }
+
+    start -> init [label="  power-on / reset"];
+    init  -> arm  [label="  t >= 100 ms"];
+
+    arm   -> ready [label="throttle <= 3 %\nfor 200 ms"];
+    ready -> drive [label="throttle > 3 %"];
+    drive -> ready [label="output ramped\nto 0"];
+
+    // entries into the protective states (from any normal state)
+    ready -> brake [ltail=cluster_op, label="  brake applied"];
+    drive -> fault [ltail=cluster_op, label="  cutting fault\n  detected"];
+
+    // way back: always through ARMING (throttle must be released again)
+    arm -> brake [dir=back, lhead=cluster_prot, label="brake released for 50 ms\nand no cutting fault  ", style=bold];
+
+    brake -> fault [label="brake released,\nfault still active"];
+    fault -> brake [label="brake applied"];
+
+    note [shape=note, style=filled, fillcolor="#F8FAFC", color="#94A3B8", fontsize=10, margin="0.15,0.08",
+          label="State re-evaluated every 10 ms with priority INIT > BRAKE > FAULT > ARMING > DRIVE / READY.\l* UV/OV/OC only when battery-voltage / current sensing is enabled (disabled in this build).\lA stalled task or CPU exception forces the PWM pin low and resets the MCU (back to INIT):\lsupervisor timeout 100 ms for the Control task, 3 s for the other tasks; IWDG about 1 s.\l"];
+    brake -> note [style=invis, ltail=cluster_prot];
+}

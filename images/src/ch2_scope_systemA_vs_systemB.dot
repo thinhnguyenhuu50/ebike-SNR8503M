@@ -1,0 +1,51 @@
+// Control layers of an e-bike controller and which part of
+// System A / System B implements each layer.
+digraph scope {
+    graph [fontname="DejaVu Sans", bgcolor="white", pad="0.25", rankdir=TB];
+    node  [fontname="DejaVu Sans", shape=plaintext];
+
+    t [label=<
+<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#4A5568">
+  <TR>
+    <TD BGCOLOR="#E2E8F0"><B>#</B></TD>
+    <TD BGCOLOR="#E2E8F0" WIDTH="300"><B>Control layer</B></TD>
+    <TD BGCOLOR="#DBEAFE" WIDTH="250"><B>System A</B><BR/><FONT POINT-SIZE="10">STM32F407 + SNR8503M module<BR/>(working prototype)</FONT></TD>
+    <TD BGCOLOR="#FFEDD5" WIDTH="250"><B>System B</B><BR/><FONT POINT-SIZE="10">Custom testboard, 3 half-bridges<BR/>(in development)</FONT></TD>
+  </TR>
+  <TR>
+    <TD>1</TD><TD ALIGN="LEFT">Rider input and HMI<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">throttle, brake, max-speed setting, display</FONT><BR ALIGN="LEFT"/></TD>
+    <TD ROWSPAN="3" BGCOLOR="#BFDBFE"><B>STM32F407ZGT6</B><BR/>firmware of this project<BR/><FONT POINT-SIZE="10">FreeRTOS, 100 Hz control loop,<BR/>PWM 5 kHz on PC6</FONT></TD>
+    <TD ROWSPAN="5" BGCOLOR="#FED7AA"><B>STM32F103C8T6</B><BR/>(Blue Pill) firmware<BR/><FONT POINT-SIZE="10">TIM1 CH1-3 / CH1N-3N,<BR/>Hall on TIM4, ADC</FONT></TD>
+  </TR>
+  <TR>
+    <TD>2</TD><TD ALIGN="LEFT">Throttle processing and safety<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">deadband, arming, ramp, speed limit, faults</FONT><BR ALIGN="LEFT"/></TD>
+  </TR>
+  <TR>
+    <TD>3</TD><TD ALIGN="LEFT">Speed command<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">duty cycle of the command signal</FONT><BR ALIGN="LEFT"/></TD>
+  </TR>
+  <TR>
+    <TD>4</TD><TD ALIGN="LEFT">Commutation logic<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">Hall decoding, six-step sequence</FONT><BR ALIGN="LEFT"/></TD>
+    <TD ROWSPAN="4" BGCOLOR="#E0E7FF"><B>SNR8503M module</B><BR/>(black box, factory defaults)<BR/><FONT POINT-SIZE="10">integrated MCU + pre-driver + MOSFETs,<BR/>16 kHz carrier, open loop</FONT></TD>
+  </TR>
+  <TR>
+    <TD>5</TD><TD ALIGN="LEFT">PWM of the phase switches<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">carrier, duty applied to the bridge</FONT><BR ALIGN="LEFT"/></TD>
+  </TR>
+  <TR>
+    <TD>6</TD><TD ALIGN="LEFT">Gate driving<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">high/low side, bootstrap, dead time</FONT><BR ALIGN="LEFT"/></TD>
+    <TD BGCOLOR="#FED7AA"><B>3 x IR2104</B> half-bridge drivers</TD>
+  </TR>
+  <TR>
+    <TD>7</TD><TD ALIGN="LEFT">Power stage<BR ALIGN="LEFT"/><FONT POINT-SIZE="10" COLOR="#4A5568">three-phase MOSFET bridge, current sense</FONT><BR ALIGN="LEFT"/></TD>
+    <TD BGCOLOR="#FED7AA"><B>6 x IRFB4115</B>, shunt 2.5 m&#937; + MCP601</TD>
+  </TR>
+  <TR>
+    <TD>8</TD><TD ALIGN="LEFT">BLDC hub motor with Hall sensors</TD>
+    <TD COLSPAN="2" BGCOLOR="#F1F5F9">same e-bike hub motor (wheel off the ground during all tests)</TD>
+  </TR>
+  <TR>
+    <TD COLSPAN="2" BGCOLOR="#E2E8F0" ALIGN="LEFT"><B>Development order</B><BR ALIGN="LEFT"/><FONT POINT-SIZE="10">from a simple command signal to a full power stage</FONT><BR ALIGN="LEFT"/></TD>
+    <TD BGCOLOR="#DBEAFE"><B>Step 1:</B> send a PWM speed command;<BR/>the module commutates and drives the gates</TD>
+    <TD BGCOLOR="#FFEDD5"><B>Step 2:</B> generate the six gate signals<BR/>and drive the MOSFETs directly</TD>
+  </TR>
+</TABLE>>];
+}

@@ -1,0 +1,25 @@
+// System B (custom testboard): staged bring-up / debug plan. Each stage is entered
+// only when the previous one passes. This is a plan, not a record of results.
+digraph bringup {
+    graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", rankdir=TB, pad="0.3",
+           nodesep="0.35", ranksep="0.3", newrank=true];
+    node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#F8FAFC",
+           color="#475569", penwidth=1.2, margin="0.16,0.07", width=5.6];
+    edge  [fontname="DejaVu Sans", fontsize=9, color="#334155", arrowsize=0.7];
+
+    s0 [label=<<B>0. Unpowered checks</B> (VOM)<BR/><FONT POINT-SIZE="9.5">no short VBAT_POWER-POWER_GND and 12 V/5 V/3.3 V-GND; gate-source ≈ 10 kΩ on Q1-Q6;<BR/>MOSFET, diode and IR2104 orientation; fuse F2 and star point NT1 continuity</FONT>>];
+    s1 [label=<<B>1. Logic supply only</B> (F2 removed: power stage unsupplied; bench supply with a low current limit, e.g. 0.2 A)<BR/><FONT POINT-SIZE="9.5">12 V, 5 V, 3.3 V rails (VOM); Blue Pill runs and is reachable over SWD (P3)</FONT>>];
+    s2 [label=<<B>2. Inputs</B><BR/><FONT POINT-SIZE="9.5">turn the wheel by hand: HA/HB/HC on PB6/PB7/PB8 give the six valid codes (no 000/111);<BR/>THR (PA4), BRK (PA5), SP1/SP3 levels with the VOM</FONT>>];
+    s3 [label=<<B>3. Gate drive, bus not powered</B> (one channel at a time on the scope)<BR/><FONT POINT-SIZE="9.5">static patterns: SD = 1 and IN = 0: LO on; SD = 1 and IN = 1: HO on; SD = 0: both off (fail-safe, R21 pull-down);<BR/>low side switched on first so that C<SUB>BS</SUB> charges; HO-VS ≈ 12 V minus the D4 drop when the high side is on</FONT>>];
+    s4 [label=<<B>4. One leg, low bus voltage</B> (12-24 V, limit 0.3-0.5 A, resistive load)<BR/><FONT POINT-SIZE="9.5">PWM on one leg: phase output follows the PWM, no current with both switches off (no shoot-through)</FONT>>];
+    s5 [label=<<B>5. Six-step with Hall feedback, motor connected, wheel off the ground</B><BR/><FONT POINT-SIZE="9.5">low voltage, low duty, current limit: find the Hall-code -&gt; phase-pair table and the direction;<BR/>quiet, smooth rotation; supply current stays well under the limit</FONT>>];
+    s6 [label=<<B>6. Raise to the 48 V / 2 A bench supply</B><BR/><FONT POINT-SIZE="9.5">check MOSFET temperature, current sense (MCP601 output on PB0), brake cut-off</FONT>>];
+    s7 [label=<<B>7. Port the System A control layer</B><BR/><FONT POINT-SIZE="9.5">arming, ramp, speed limit, fault handling on top of the own commutation</FONT>>, fillcolor="#DBEAFE", color="#1D4ED8"];
+    fail [label=<<B>Stage fails</B><BR/><FONT POINT-SIZE="9.5">power off, note the measurement,<BR/>fix (wiring, solder, part), repeat the stage</FONT>>, fillcolor="#FEE2E2", color="#B91C1C", width=2.6];
+
+    s0 -> s1 -> s2 -> s3 -> s4 -> s5 -> s6 -> s7 [label="  pass"];
+    s3 -> fail [style=dashed, color="#B91C1C", constraint=false];
+    s4 -> fail [style=dashed, color="#B91C1C", constraint=false];
+    s5 -> fail [style=dashed, color="#B91C1C", constraint=false];
+    { rank=same; s4; fail; }
+}
